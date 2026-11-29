@@ -1,0 +1,402 @@
+{
+  "generated": "2026-11-29T20:19:58+00:00",
+  "app": "Parklane Smart Living",
+  "bundleId": "com.emsiot.parklane",
+  "categories": [
+    {
+      "folder": "iphone-dynamic-island-medium",
+      "category": "iPhone with Dynamic Island (medium display)",
+      "acceptedSizes": [
+        "1206x2622",
+        "1179x2556"
+      ],
+      "count": 10,
+      "screenshots": [
+        {
+          "file": "iphone-dynamic-island-medium/01-home-dashboard.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1963098,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/02-smart-home-controls.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1960941,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/03-air-conditioning.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1419165,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/04-lighting-and-devices.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1459104,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/05-visitor-passes.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1756956,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/06-maintenance-requests.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1699116,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/07-amenities-booking.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 2173907,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/08-community.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1928128,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/09-smart-assistant.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1476838,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "iphone-dynamic-island-medium/10-my-unit.png",
+          "width": 1206,
+          "height": 2622,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 1747239,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        }
+      ],
+      "status": "valid"
+    },
+    {
+      "folder": "iphone-duo",
+      "category": "iPhone Duo",
+      "acceptedSizes": [
+        "1398x2034",
+        "2007x2853"
+      ],
+      "count": 0,
+      "screenshots": [],
+      "status": "missing"
+    },
+    {
+      "folder": "ipad-13-inch",
+      "category": "iPad 13-inch display",
+      "acceptedSizes": [
+        "2064x2752",
+        "2048x2732"
+      ],
+      "count": 10,
+      "screenshots": [
+        {
+          "file": "ipad-13-inch/01-home-dashboard.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3254939,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/02-smart-home-controls.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3378285,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/03-air-conditioning.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 2859405,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/04-lighting-and-devices.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3059761,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/05-visitor-passes.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3314843,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/06-maintenance-requests.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3276201,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/07-amenities-booking.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3553957,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/08-community.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3354893,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/09-smart-assistant.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 2905971,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        },
+        {
+          "file": "ipad-13-inch/10-my-unit.png",
+          "width": 2064,
+          "height": 2752,
+          "colorSpace": "RGB 8-bit",
+          "alpha": "no",
+          "bytes": 3330662,
+          "checks": {
+            "pngSignature": true,
+            "decodes": true,
+            "acceptedSize": true,
+            "portrait": true,
+            "noAlpha": true,
+            "colorSpace": true,
+            "unique": true
+          },
+          "status": "valid"
+        }
+      ],
+      "status": "valid"
+    }
+  ]
+}

@@ -65,7 +65,9 @@ export const assistantConsentCopy = {
       (providers ? ` (${providers})` : '') +
       ', so they can understand you and answer.',
     'If you are signed in, it can also read and control your apartment’s devices when you ask it to.',
-    'Its answers can be wrong. It does not give medical, legal or safety advice. Please do not share health details here; use Health Passport for those.',
+    'Its answers can be wrong. It does not give medical, legal or safety advice. Please do not share health details here' +
+      // Health Passport is not in every build (flags.health).
+      (flags.health ? '; use Health Passport for those.' : '.'),
   ],
   agree: 'I agree',
   decline: 'Not now',

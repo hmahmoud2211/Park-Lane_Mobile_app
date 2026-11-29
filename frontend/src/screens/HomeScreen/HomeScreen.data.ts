@@ -134,14 +134,18 @@ export const serviceTiles: readonly ServiceTileItem[] = [
 ];
 
 /**
- * The store build's tiles: the parts backed by a real service. BMS stays out while its readings are simulated, and
- * Parking until its real layout is confirmed (flags.parking).
+ * The store build's tiles: the parts backed by a real service. BMS stays out while its readings are simulated,
+ * Parking until its real layout is confirmed (flags.parking), and Health Passport and the clinic until Google Play's
+ * organization account is approved (flags.health).
  */
 const STORE_ROUTES: readonly ParamlessRoute[] = ['MyUnit', 'SmartHome', 'VisitorAccess', 'Maintenance', 'Community', 'AmenitiesBooking', ...(flags.parking ? (['Parking'] as const) : [])];
-const storeTiles: readonly ServiceTileItem[] = [
-  ...serviceTiles.filter((tile) => tile.route !== undefined && STORE_ROUTES.includes(tile.route)),
+const healthTiles: readonly ServiceTileItem[] = [
   { id: 'health-passport', title: 'Health Passport', subtitle: 'Family records', iconSet: 'ionicons', iconName: 'medkit-outline', route: 'HealthPassport' },
   { id: 'clinic', title: 'Clinic', subtitle: 'Book a doctor', iconSet: 'ionicons', iconName: 'calendar-number-outline', route: 'Clinic' },
+];
+const storeTiles: readonly ServiceTileItem[] = [
+  ...serviceTiles.filter((tile) => tile.route !== undefined && STORE_ROUTES.includes(tile.route)),
+  ...(flags.health ? healthTiles : []),
   { id: 'assistant', title: 'EMS AI', subtitle: 'Ask the assistant', iconSet: 'material', iconName: 'robot-outline', route: 'Assistant' },
 ];
 

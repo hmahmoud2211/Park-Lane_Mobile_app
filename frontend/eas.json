@@ -30,7 +30,9 @@
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
         "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
         "EXPO_PUBLIC_STORE_MODE": "1",
-        "EXPO_PUBLIC_DEMO_TOOLS": "0"
+        "EXPO_PUBLIC_DEMO_TOOLS": "0",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "emscompany2016@gmail.com",
+        "EXPO_PUBLIC_ASSISTANT_AI_PROVIDERS": "OpenAI"
       }
     },
     "production": {
@@ -40,11 +42,18 @@
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
         "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
         "EXPO_PUBLIC_STORE_MODE": "1",
-        "EXPO_PUBLIC_DEMO_TOOLS": "0"
+        "EXPO_PUBLIC_DEMO_TOOLS": "0",
+        "EXPO_PUBLIC_SUPPORT_EMAIL": "emscompany2016@gmail.com",
+        "EXPO_PUBLIC_ASSISTANT_AI_PROVIDERS": "OpenAI"
       }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6839955521",
+        "appleTeamId": "69R85LZJPY"
+      }
+    }
   }
 }

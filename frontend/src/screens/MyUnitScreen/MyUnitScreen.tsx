@@ -22,6 +22,7 @@ import { SectionCard } from '../../components/ui/SectionCard';
 import { ServiceTile } from '../../components/ui/ServiceTile';
 import { StatItem, type StatItemData, type StatItemProps } from '../../components/ui/StatItem';
 import { UnitHeroCard } from '../../components/ui/UnitHeroCard';
+import { flags } from '../../config/flags';
 import { images } from '../../constants/images';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useScreenLayout } from '../../hooks/useScreenLayout';
@@ -52,10 +53,15 @@ import { statScaleFor } from '../../utils/responsive';
 import { layout as themeLayout } from '../../theme';
 import type { RootStackScreenProps } from '../../types/navigation.types';
 
-/** Placeholder for links whose destination screens are not designed yet. */
-function notYetRouted() {
-  // TODO(nav): route to the section's detail screen once it is designed.
-}
+/**
+ * Placeholder for links whose destination screens are not designed yet. The store build has no placeholders
+ * (flags.sampleContent), so there the section headers are plain headers, without a chevron that does nothing.
+ */
+const notYetRouted = flags.sampleContent
+  ? () => {
+      // TODO(nav): route to the section's detail screen once it is designed.
+    }
+  : undefined;
 
 interface UnitViewProps {
   overview: UnitOverview;

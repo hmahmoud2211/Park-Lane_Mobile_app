@@ -16,7 +16,8 @@
         },
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.emsiot.parklane",
       "privacyManifests": {

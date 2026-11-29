@@ -37,6 +37,9 @@ Object.assign(process.env, {
   CLINIC_TIMEZONE: 'Africa/Cairo',
   EMS_DEFAULT_USERNAME: 'ems',
   EMS_DEFAULT_PASSWORD: '5002',
+  // Only /support shows these; the operator and email stay unset so the draft notice is tested.
+  LEGAL_CONTACT_PHONE: '+20 120 000 0000',
+  LEGAL_ADDRESS: 'Villa 1 & 2, Test Street, Cairo',
 });
 
 /** Cairo is UTC+2 in November; the clock is Monday 2 November 2026, 08:00 there. */
@@ -252,7 +255,7 @@ describe('deleting your own account', () => {
 
 describe('the public pages the store listings link to', () => {
   test('the privacy policy and the deletion page are served, locked down, and say when they are a draft', async () => {
-    for (const path of ['/privacy', '/account/delete', '/public/delete.js', '/public/page.css']) {
+    for (const path of ['/privacy', '/account/delete', '/support', '/public/delete.js', '/public/page.css']) {
       const response = await fetch(`${BASE}${path}`);
       assert.equal(response.status, 200, path);
       assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'none'; script-src 'self'/);
@@ -263,8 +266,19 @@ describe('the public pages the store listings link to', () => {
     assert.match(policy, /Draft: the operator/);
     assert.match(policy, /Google Gemini or Anthropic Claude/);
     assert.match(policy, /ElevenLabs/);
+    assert.match(policy, /OpenAI/);
     assert.match(policy, /href="\/account\/delete"/);
     assert.doesNotMatch(policy, /\{\{/);
+    // The App Store's Support URL: real contact details, the phone as a dialable link, the address escaped.
+    const support = await (await fetch(`${BASE}/support`)).text();
+    assert.match(support, /Draft: the operator/);
+    assert.match(support, /<a href="tel:\+201200000000">\+20 120 000 0000<\/a>/);
+    assert.match(support, /Address: Villa 1 &amp; 2, Test Street, Cairo/);
+    assert.match(support, /href="\/account\/delete"/);
+    assert.match(support, /href="\/privacy"/);
+    assert.doesNotMatch(support, /\{\{/);
+    // Phone and address are for /support only.
+    assert.doesNotMatch(policy, /Test Street/);
     const page = await (await fetch(`${BASE}/account/delete`)).text();
     assert.match(page, /<script src="\/public\/delete\.js" defer><\/script>/);
     assert.equal((await fetch(`${BASE}/privacy`, { method: 'POST' })).status, 404);

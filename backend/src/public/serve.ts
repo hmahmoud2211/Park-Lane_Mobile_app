@@ -4,21 +4,27 @@ import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
 
 /**
- * The public pages the store listings link to: the privacy policy (/privacy) and the page where an
- * account can be deleted without the app (/account/delete, which Google Play requires). Read once at
- * start; the operator's name and contact come from LEGAL_* settings (config.legal), never from code.
- * Until both are set, /privacy carries a visible draft notice.
+ * The public pages the store listings link to: the privacy policy (/privacy), the page where an
+ * account can be deleted without the app (/account/delete, which Google Play requires) and the
+ * support page (/support, the App Store's Support URL, which must lead to real contact details).
+ * Read once at start; the operator's name and contact come from LEGAL_* settings (config.legal),
+ * never from code. Until the operator and email are set, /privacy and /support carry a visible
+ * draft notice.
  */
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] as string);
 
 function fill(template: string): string {
-  const { operatorName, contactEmail, policyDate } = config.legal;
+  const { operatorName, contactEmail, contactPhone, postalAddress, policyDate } = config.legal;
   const operator = operatorName ? escapeHtml(operatorName) : 'the operator of the Park Lane resident service';
   const contact = contactEmail
     ? `<a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a>`
     : 'the Park Lane building management office';
+  // A tel: link keeps only the digits and a leading +, so "+20 120 000 0000" dials on any phone.
+  const dial = contactPhone.replace(/(?!^\+)[^0-9]/g, '');
+  const phoneItem = contactPhone ? `<li>Phone: <a href="tel:${escapeHtml(dial)}">${escapeHtml(contactPhone)}</a></li>` : '';
+  const addressItem = postalAddress ? `<li>Address: ${escapeHtml(postalAddress)}</li>` : '';
   const notice =
     operatorName && contactEmail
       ? ''
@@ -26,6 +32,8 @@ function fill(template: string): string {
   return template
     .replaceAll('{{OPERATOR}}', operator)
     .replaceAll('{{CONTACT}}', contact)
+    .replaceAll('{{PHONE_ITEM}}', phoneItem)
+    .replaceAll('{{ADDRESS_ITEM}}', addressItem)
     .replaceAll('{{UPDATED}}', escapeHtml(policyDate || 'not set'))
     .replaceAll('{{NOTICE}}', notice);
 }
@@ -35,6 +43,7 @@ const read = (name: string) => readFileSync(new URL(`./${name}`, import.meta.url
 const FILES: Record<string, { type: string; body: Buffer }> = {
   '/privacy': { type: 'text/html; charset=utf-8', body: Buffer.from(fill(read('privacy.html'))) },
   '/account/delete': { type: 'text/html; charset=utf-8', body: Buffer.from(fill(read('delete.html'))) },
+  '/support': { type: 'text/html; charset=utf-8', body: Buffer.from(fill(read('support.html'))) },
   '/public/delete.js': { type: 'text/javascript; charset=utf-8', body: Buffer.from(read('delete.js')) },
   '/public/page.css': { type: 'text/css; charset=utf-8', body: Buffer.from(read('page.css')) },
   '/public/pass.js': { type: 'text/javascript; charset=utf-8', body: Buffer.from(read('pass.js')) },
