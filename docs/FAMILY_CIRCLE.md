@@ -21,6 +21,7 @@ update **after** the first Play Store release, because background location start
 | 8 | **Home tile** "Family Circle" opens the new screen | app |
 | 9 | **Privacy**: positions stored encrypted, deleted when someone stops sharing, leaves, or deletes their account | backend |
 | 10 | **Map key kept out of git**: `frontend/app.config.js` reads it from an environment variable | app config |
+| 11 | **Map moved to `react-native-maps`** (29 November 2026), from `expo-maps`. Same pins, sliding and opening view; a tap on a pin now shows "seen 5 min ago" on iPhone too. Needs a new development build | app |
 
 Not included, by the owner's choice: AirTag, Tile or other tracker tags.
 
@@ -97,12 +98,14 @@ cd frontend
 npx eas-cli@latest env:create --name GOOGLE_MAPS_ANDROID_API_KEY --value YOUR_KEY --environment development --visibility sensitive
 ```
 
-For local builds, put `GOOGLE_MAPS_ANDROID_API_KEY=...` in `frontend/.env.local` instead. Without a key the app
-still works, but the Android map is blank. iPhones use Apple Maps and need no key.
+For local builds, put `GOOGLE_MAPS_ANDROID_API_KEY=...` in `frontend/.env.local` instead. `app.config.js` hands the
+key to the `react-native-maps` config plugin. Without a key the app still builds, but the Android map has nothing to
+draw, so test Family Circle on Android only in a build that has the key. iPhones use Apple Maps and need no key.
 
 ### 3. Development build
 
-Background location doesn't work in Expo Go. Make a development build and install it on both phones:
+Background location doesn't work in Expo Go. Make a development build and install it on both phones (a build made
+before 29 November 2026 has the old map library and must be made again):
 
 ```
 cd frontend
@@ -184,14 +187,14 @@ Realtime events: `location.updated` (someone moved), `location.live` (go live no
 | `src/features/circles/services/locationSharing.ts` | Permissions, start and stop |
 | `src/features/circles/services/updateMode.ts` | Normal (every ~100 m / 1 min) and live (every ~3 s) updates |
 | `src/features/circles/services/locationReport.ts` | One report, with battery |
-| `src/features/circles/services/circleRules.ts` | "Seen 5 min ago", battery colours, map camera, pin sliding |
+| `src/features/circles/services/circleRules.ts` | "Seen 5 min ago", battery colours, the map's opening region, pin sliding |
 | `src/features/circles/hooks/` | `useCircles`, `useCircleInvites`, `useLocationSharing`, `useLiveWatch`, `useGlidingMembers` |
-| `src/features/circles/components/CircleMap.tsx` | The map (`.web.tsx`: none on the web) |
+| `src/features/circles/components/CircleMap.tsx` | The map, on `react-native-maps` (`.web.tsx`: none on the web) |
 | `src/features/circles/context/CirclesProvider.tsx` | Goes live on `location.live`; stops sharing on sign-out |
-| `app.json` | The `expo-location`, `expo-task-manager` and `expo-maps` plugins and the permission texts |
-| `app.config.js` | Adds the Google Maps key from the environment |
+| `app.json` | The `expo-location` and `expo-task-manager` plugins and the permission texts |
+| `app.config.js` | Adds the `react-native-maps` plugin with the Google Maps key from the environment |
 
-New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `expo-maps`.
+New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `react-native-maps` (it replaced `expo-maps`).
 
 ## Checks run (18 November 2026)
 

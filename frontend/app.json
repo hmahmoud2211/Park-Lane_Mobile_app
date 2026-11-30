@@ -133,8 +133,7 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
-      "expo-task-manager",
-      "expo-maps"
+      "expo-task-manager"
     ],
     "backgroundColor": "#071B44",
     "extra": {

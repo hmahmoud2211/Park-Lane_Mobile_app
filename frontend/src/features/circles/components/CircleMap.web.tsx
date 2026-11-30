@@ -7,7 +7,7 @@ export interface CircleMapProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** expo-maps has no web version: the web app shows the Circle as a list only (docs/plans/FAMILY_CIRCLE_PLAN.md, D10). */
+/** react-native-maps has no web version: the web app shows the Circle as a list only (docs/plans/FAMILY_CIRCLE_PLAN.md, D10). */
 export function CircleMap(_props: CircleMapProps) {
   return null;
 }

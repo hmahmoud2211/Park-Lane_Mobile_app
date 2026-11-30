@@ -1,9 +1,9 @@
-import { AppleMaps, GoogleMaps } from 'expo-maps';
-import { useMemo } from 'react';
-import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 
 import { useGlidingMembers } from '../hooks/useGlidingMembers';
-import { cameraFor, lastSeenLabel } from '../services/circleRules';
+import { lastSeenLabel, regionFor } from '../services/circleRules';
 import type { CircleMember } from '../types';
 
 export interface CircleMapProps {
@@ -13,28 +13,43 @@ export interface CircleMapProps {
 }
 
 /**
- * A Circle's members as pins on the phone's own map: Apple Maps on iPhone (no key needed), Google Maps on Android
- * (the key comes from app.config.js). The camera opens on everyone; pins slide as positions arrive. The web app has
- * no map (CircleMap.web.tsx) and shows the list alone.
+ * A Circle's members as pins on a react-native-maps map: Apple Maps on iPhone (no key needed), Google Maps on
+ * Android (the key comes from app.config.js). The map opens on everyone; pins slide as positions arrive, and a tap
+ * on a pin shows the name and when that person was last seen. The web app has no map (CircleMap.web.tsx) and shows
+ * the list alone.
  */
 export function CircleMap({ members, style }: CircleMapProps) {
   const located = useMemo(() => members.filter((member) => member.location !== null), [members]);
-  // Where the map opens: worked out once from who was there when it appeared, so pins moving later don't yank it.
+  // Where the map looks: worked out again only when someone appears or leaves, so pins moving don't yank it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const camera = useMemo(() => cameraFor(located), [located.length]);
-  const cameraPosition = camera ? { coordinates: { latitude: camera.latitude, longitude: camera.longitude }, zoom: camera.zoom } : undefined;
+  const region = useMemo(() => regionFor(located), [located.length]);
+  // The map takes its opening region once; later ones are flown to.
+  const [openingRegion] = useState(region);
+  const map = useRef<MapView>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
+    if (region) map.current?.animateToRegion(region);
+  }, [region]);
   // Pins slide to each new position instead of jumping (live view sends one every few seconds).
   const shown = useGlidingMembers(located);
 
-  const markers = shown.map((member) => ({
-    id: member.userId,
-    coordinates: { latitude: member.location!.lat, longitude: member.location!.lng },
-    title: member.you ? `${member.name} (you)` : member.name,
-    snippet: lastSeenLabel(member.location!.at),
-  }));
-
-  if (Platform.OS === 'ios') {
-    return <AppleMaps.View style={style} cameraPosition={cameraPosition} markers={markers.map(({ snippet: _snippet, ...marker }) => marker)} />;
-  }
-  return <GoogleMaps.View style={style} cameraPosition={cameraPosition} markers={markers} />;
+  return (
+    <MapView ref={map} style={style} initialRegion={openingRegion ?? undefined}>
+      {shown.map((member) =>
+        member.location ? (
+          <Marker
+            key={member.userId}
+            identifier={member.userId}
+            coordinate={{ latitude: member.location.lat, longitude: member.location.lng }}
+            title={member.you ? `${member.name} (you)` : member.name}
+            description={lastSeenLabel(member.location.at)}
+          />
+        ) : null,
+      )}
+    </MapView>
+  );
 }

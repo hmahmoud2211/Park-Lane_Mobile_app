@@ -1,12 +1,12 @@
 /**
- * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, the map's opening camera, and
+ * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, the map's opening region, and
  * live position updates reaching only Circles where the person shares.
  *
  *   npm run check:circles
  */
 
 import type { Circle, CircleMember } from '../types';
-import { batteryLabel, batteryTone, cameraFor, circleInviteMessage, glideStep, lastSeenLabel, memberState, withPosition } from './circleRules';
+import { batteryLabel, batteryTone, circleInviteMessage, glideStep, lastSeenLabel, memberState, regionFor, withPosition } from './circleRules';
 
 const NOW = Date.parse('2026-11-18T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -64,15 +64,15 @@ const checks: [string, () => void][] = [
   [
     'the map opens on everyone, close in for one person',
     () => {
-      equal(cameraFor([member('a')]), null, 'nobody located');
-      const one = cameraFor([member('a', { sharing: true, location: { lat: 30.0, lng: 31.2, accuracyM: 10, at: ago(0) } })]);
-      equal(one, { latitude: 30, longitude: 31.2, zoom: 15 }, 'one');
-      const two = cameraFor([
+      equal(regionFor([member('a')]), null, 'nobody located');
+      const one = regionFor([member('a', { sharing: true, location: { lat: 30.0, lng: 31.2, accuracyM: 10, at: ago(0) } })]);
+      equal(one, { latitude: 30, longitude: 31.2, latitudeDelta: 0.01, longitudeDelta: 0.01 }, 'one');
+      const two = regionFor([
         member('a', { sharing: true, location: { lat: 30.0, lng: 31.2, accuracyM: 10, at: ago(0) } }),
         member('b', { sharing: true, location: { lat: 30.2, lng: 31.4, accuracyM: 10, at: ago(0) } }),
       ]);
       equal(two?.latitude.toFixed(2), '30.10', 'centred');
-      equal((two?.zoom ?? 0) < 15 && (two?.zoom ?? 0) >= 3, true, 'zoomed out to fit');
+      equal((two?.latitudeDelta ?? 0) > 0.2 && (two?.longitudeDelta ?? 0) > 0.2, true, 'wide enough to fit both, with a margin');
     },
   ],
   [

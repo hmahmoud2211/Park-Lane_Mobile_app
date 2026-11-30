@@ -40,25 +40,32 @@ export function memberState(member: CircleMember): MemberState {
 /** Members with a position, for the map. */
 export const locatedMembers = (circle: Circle) => circle.members.filter((member) => member.location !== null);
 
-export interface MapCamera {
+/** The part of the map on screen, as react-native-maps takes it: the centre and how many degrees it spans. */
+export interface MapRegion {
   latitude: number;
   longitude: number;
-  zoom: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
 }
 
-/** Where the map opens: centred on everyone it shows, zoomed so they all fit (roughly), or null with nobody. */
-export function cameraFor(members: readonly CircleMember[]): MapCamera | null {
+/** The closest the map opens (about 1 km across): one person alone, or people standing together. */
+const REGION_MIN_DEGREES = 0.01;
+/** Half as much again around the outermost pins, so none sits on the edge. */
+const REGION_MARGIN = 1.5;
+
+/** Where the map opens: centred on everyone it shows, wide enough that they all fit, or null with nobody. */
+export function regionFor(members: readonly CircleMember[]): MapRegion | null {
   const points = members.flatMap((member) => (member.location ? [member.location] : []));
   if (points.length === 0) return null;
   const lats = points.map((point) => point.lat);
   const lngs = points.map((point) => point.lng);
-  const span = Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lngs) - Math.min(...lngs));
-  // A span of 360° is zoom 0; each zoom level halves it. One more level out leaves a margin around the dots.
-  const zoom = span < 0.002 ? 15 : Math.min(15, Math.max(3, Math.floor(Math.log2(360 / span)) - 1));
+  const [south, north] = [Math.min(...lats), Math.max(...lats)];
+  const [west, east] = [Math.min(...lngs), Math.max(...lngs)];
   return {
-    latitude: (Math.max(...lats) + Math.min(...lats)) / 2,
-    longitude: (Math.max(...lngs) + Math.min(...lngs)) / 2,
-    zoom,
+    latitude: (north + south) / 2,
+    longitude: (east + west) / 2,
+    latitudeDelta: Math.max(REGION_MIN_DEGREES, (north - south) * REGION_MARGIN),
+    longitudeDelta: Math.max(REGION_MIN_DEGREES, (east - west) * REGION_MARGIN),
   };
 }
 

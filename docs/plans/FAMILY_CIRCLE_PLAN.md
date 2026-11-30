@@ -57,8 +57,8 @@ The invited person does **not** have to live in the compound. They only need a P
 | D6 | How often a phone reports | About every 100 m of movement, at most once a minute | Saves battery. Life360 works the same way. |
 | D7 | What is kept | Only each person's **latest** position (Phase 1). History comes in Phase 3 | Small database, less personal data. |
 | D8 | Coordinates at rest | Sealed (`ems/secrets.ts`), like health text | A location is personal data. We never search by place on the server. |
-| D9 | Map library | `expo-maps` (Apple Maps on iOS, Google Maps on Android) | An Expo module. No key on iOS. |
-| D10 | Web app | A list (name, last update, battery), no map | `expo-maps` has no web version. A browser cannot share in the background. |
+| D9 | Map library | `react-native-maps` (Apple Maps on iOS, Google Maps on Android). Changed on 29 November 2026; first built on `expo-maps` | The owner's choice. No key on iOS. |
+| D10 | Web app | A list (name, last update, battery), no map | `react-native-maps` has no web version. A browser cannot share in the background. |
 
 ## 4. How it works
 
@@ -151,12 +151,12 @@ Realtime events in `events.ts`:
 ### App
 
 - **Install** from `frontend/`:
-  `npx expo install expo-location expo-task-manager expo-battery expo-maps`
+  `npx expo install expo-location expo-task-manager expo-battery react-native-maps`
 - **`app.json`**, the `expo-location` plugin:
   - `isIosBackgroundLocationEnabled: true`, `isAndroidBackgroundLocationEnabled: true`
   - `locationAlwaysAndWhenInUsePermission` and `locationWhenInUsePermission`, for example:
     "Park-Lane shares your location with the people in your Family Circle, only when you turn sharing on."
-  - a Google Maps API key for Android (`expo-maps`), stored as an EAS secret, not in git
+  - a Google Maps API key for Android (`react-native-maps`), stored as an EAS secret, not in git
 - **Feature folder:** `frontend/src/features/circles/`
   - `services/circlesApi.ts`: the routes above, through `call()` (`features/ems/services/emsHttp.ts`)
   - `services/backgroundTask.ts`: `TaskManager.defineTask(...)` at the top level, imported in the app's entry
