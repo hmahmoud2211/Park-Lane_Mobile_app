@@ -159,8 +159,13 @@ export class HaConnection {
         this.scheduleReconnect('connection closed');
       }
     });
+    // A connection that fails before it opens (port refused, unknown host: a restarting Home Assistant, or one the
+    // host has not started yet after a reboot) gets only `error` from Node's WebSocket, never `close`. So either one
+    // reconnects; the second finds the socket already replaced.
     socket.addEventListener('error', () => {
-      // A close event follows; reconnecting happens there.
+      if (this.socket === socket) {
+        this.scheduleReconnect('connection failed');
+      }
     });
   }
 

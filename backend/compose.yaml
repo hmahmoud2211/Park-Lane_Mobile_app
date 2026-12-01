@@ -1,5 +1,5 @@
-# The production backend, and the CUBE relay when backend/.env turns it on (COMPOSE_PROFILES=relay).
-# `./scripts/dev.sh server` builds and starts them (docs/production.md).
+# The production backend, and the CUBE relay and the map server when backend/.env turns them on
+# (COMPOSE_PROFILES=relay,maps). `./scripts/dev.sh server` builds and starts them (docs/production.md).
 #
 # Settings come from backend/.env, which compose also reads for the ${…} values below.
 
@@ -71,6 +71,29 @@ services:
       # an empty file stands in, which is right only while the relay manages no broker.
       - ${RELAY_CA_FILE:-/dev/null}:/ca/ca.crt:ro
     # Health: the image's own check (cube-gateway healthcheck) asks /relay/v1/health.
+
+  # Our own map for Family Circle: OpenStreetMap tiles from one Protomaps file, parklane.pmtiles, which
+  # `./scripts/dev.sh maps-update` downloads for the area in MAPS_BBOX and keeps current (docs/production.md,
+  # "The map server"). Off unless backend/.env has `maps` in COMPOSE_PROFILES; maps-update starts it either way.
+  # nginx in front serves https://maps.ems-iot.com/tiles/. The backend neither uses nor needs it.
+  maps:
+    profiles: [maps]
+    # A pinned release (Docker Hub, protomaps/go-pmtiles), never :latest. To upgrade on purpose: change
+    # MAPS_IMAGE, then ./scripts/dev.sh maps-update (or docker compose up -d maps).
+    image: ${MAPS_IMAGE:-protomaps/go-pmtiles:v1.31.2}
+    container_name: parklane-maps
+    # The public address goes into the TileJSON (/tiles/parklane.json); a wrong one leaves the app's map empty.
+    # It reads the file's index once, at start: maps-update recreates it after a new file.
+    command: ["serve", "/data", "--public-url=${MAPS_PUBLIC_URL:-https://maps.ems-iot.com/tiles}"]
+    restart: unless-stopped
+    # It only reads the file: no root, no writes anywhere.
+    user: "65534:65534"
+    read_only: true
+    ports:
+      - "127.0.0.1:${MAPS_PORT:-8090}:8080"
+    volumes:
+      - ${MAPS_TILES_DIR:-/srv/parklane/maps/tiles}:/data:ro
+    # No healthcheck: the image has no shell or curl. maps-update checks it from outside.
 
 networks:
   ha:

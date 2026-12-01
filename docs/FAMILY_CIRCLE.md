@@ -88,17 +88,23 @@ itself when the backend starts.
 In Google Cloud:
 
 1. Turn on **Maps SDK for Android**.
-2. Restrict the key to package `com.emsiot.parklane` and the build's SHA-1. To see the SHA-1, run this in
-   `frontend/`: `npx eas-cli@latest credentials -p android`
-3. Save the key in EAS (it never goes into git):
+2. Restrict the key to Android apps: package `com.emsiot.parklane` with two SHA-1 fingerprints, one per signing key.
+   - Test APKs (EAS keystore): run `npx eas-cli@latest credentials -p android` in `frontend/`.
+   - Google Play installs: Play Console → the app → Test and release → App integrity → App signing →
+     "App signing key certificate", SHA-1.
+3. Save the key in EAS for every environment the build profiles use (it never goes into git):
 
 ```
 cd frontend
-npx eas-cli@latest env:create --name GOOGLE_MAPS_ANDROID_API_KEY --value YOUR_KEY --environment development --visibility sensitive
+npx eas-cli@latest env:set --name GOOGLE_MAPS_ANDROID_API_KEY --value YOUR_KEY \
+  --environment development --environment preview --environment production --visibility sensitive
 ```
 
-For local builds, put `GOOGLE_MAPS_ANDROID_API_KEY=...` in `frontend/.env.local` instead. Without a key the app
-still works, but the Android map is blank. iPhones use Apple Maps and need no key.
+   Then make new builds: the key goes into the app when it is built.
+
+For local builds, put `GOOGLE_MAPS_ANDROID_API_KEY=...` in `frontend/.env.local` instead. Without a key Google Maps
+crashes the app as soon as a map is created, so an Android build without one leaves the map out
+(`src/config/maps.ts`) and Family Circle shows the list. iPhones use Apple Maps and need no key.
 
 ### 3. Development build
 
@@ -189,7 +195,8 @@ Realtime events: `location.updated` (someone moved), `location.live` (go live no
 | `src/features/circles/components/CircleMap.tsx` | The map (`.web.tsx`: none on the web) |
 | `src/features/circles/context/CirclesProvider.tsx` | Goes live on `location.live`; stops sharing on sign-out |
 | `app.json` | The `expo-location`, `expo-task-manager` and `expo-maps` plugins and the permission texts |
-| `app.config.js` | Adds the Google Maps key from the environment |
+| `app.config.js` | Adds the Google Maps key from the environment, and `extra.googleMapsAndroid` when it is there |
+| `src/config/maps.ts` | `mapAvailable`: iPhone always; Android only in a build with the key |
 
 New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `expo-maps`.
 

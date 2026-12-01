@@ -38,6 +38,7 @@ There is no install at the repository root. `./scripts/dev.sh check` installs wh
 ./scripts/dev.sh check    # app typecheck and lint, backend typecheck and tests
 ./scripts/dev.sh attach --email you@example.com --token <HA token>   # put an account in a test unit with your Home Assistant
 ./scripts/dev.sh server   # on the Linux server: build and start the production backend (docs/production.md)
+./scripts/dev.sh maps-update   # on the Linux server: download the newest map and (re)start the map server (docs/production.md)
 ```
 
 Options for `fake` and `local`: `--web` (open the browser), `--no-app`, `--host <ip>`. On Windows you can double-click `ParklaneDev.exe` in the repository root for a menu.

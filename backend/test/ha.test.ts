@@ -364,6 +364,22 @@ describe('residents', () => {
     await until(async () => session.events, (events) => events.some((event) => event.type === 'hub_status' && event.status === 'online'), 8000);
     session.socket.close();
   });
+
+  test('a hub that stops altogether (restart, host reboot) is reconnected once it is back at the same address', async () => {
+    const session = await listen(b.token);
+    const port = homeB.port;
+    // Nothing listens any more: reconnect attempts are refused before a WebSocket opens.
+    await homeB.close();
+    await until(async () => session.events, (events) => events.some((event) => event.type === 'hub_status' && event.status === 'offline'));
+    // Let a reconnect attempt fail against the closed port first.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    session.events.length = 0;
+
+    await homeB.listen(port);
+    await until(async () => session.events, (events) => events.some((event) => event.type === 'hub_status' && event.status === 'online'), 10_000);
+    assert.equal((await api<{ hub: { status: string } }>('GET', '/api/home', { token: b.token })).data.hub.status, 'online');
+    session.socket.close();
+  });
 });
 
 describe('assistant tokens', () => {

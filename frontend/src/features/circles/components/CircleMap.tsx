@@ -2,6 +2,7 @@ import { AppleMaps, GoogleMaps } from 'expo-maps';
 import { useMemo } from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 
+import { mapAvailable } from '../../../config/maps';
 import { useGlidingMembers } from '../hooks/useGlidingMembers';
 import { cameraFor, lastSeenLabel } from '../services/circleRules';
 import type { CircleMember } from '../types';
@@ -14,8 +15,8 @@ export interface CircleMapProps {
 
 /**
  * A Circle's members as pins on the phone's own map: Apple Maps on iPhone (no key needed), Google Maps on Android
- * (the key comes from app.config.js). The camera opens on everyone; pins slide as positions arrive. The web app has
- * no map (CircleMap.web.tsx) and shows the list alone.
+ * (only in a build made with its key, see config/maps.ts). The camera opens on everyone; pins slide as positions
+ * arrive. The web app has no map (CircleMap.web.tsx) and shows the list alone.
  */
 export function CircleMap({ members, style }: CircleMapProps) {
   const located = useMemo(() => members.filter((member) => member.location !== null), [members]);
@@ -36,5 +37,6 @@ export function CircleMap({ members, style }: CircleMapProps) {
   if (Platform.OS === 'ios') {
     return <AppleMaps.View style={style} cameraPosition={cameraPosition} markers={markers.map(({ snippet: _snippet, ...marker }) => marker)} />;
   }
-  return <GoogleMaps.View style={style} cameraPosition={cameraPosition} markers={markers} />;
+  // Without its key Google Maps crashes the app, so a build that has none draws nothing.
+  return mapAvailable ? <GoogleMaps.View style={style} cameraPosition={cameraPosition} markers={markers} /> : null;
 }

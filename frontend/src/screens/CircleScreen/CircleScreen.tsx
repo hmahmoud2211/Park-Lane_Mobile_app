@@ -1,6 +1,6 @@
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppButton } from '../../components/common/AppButton';
 import { AppText } from '../../components/common/AppText';
@@ -8,6 +8,7 @@ import { ErrorNotice } from '../../components/feedback/ErrorNotice';
 import { LoadingState } from '../../components/feedback/LoadingState';
 import { Notice } from '../../components/feedback/Notice';
 import { InnerScreenFrame } from '../../components/layout/InnerScreenFrame';
+import { mapAvailable } from '../../config/maps';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { NeonPanel } from '../../components/ui/NeonPanel';
@@ -33,7 +34,8 @@ import { StartPanel } from './StartPanel';
 /**
  * Family Circle (docs/plans/FAMILY_CIRCLE_PLAN.md): the people in your Circles on a map, when each was last seen and
  * their battery, and your own sharing switch. Without a Circle, make one or join with a code. Owners invite anyone
- * with the app, also people outside the compound. Positions arrive live; the web app shows the list without a map.
+ * with the app, also people outside the compound. Positions arrive live; the web app, and an Android build without
+ * a Google Maps key (config/maps.ts), show the list without a map.
  */
 export function CircleScreen() {
   const theme = useAppTheme();
@@ -90,7 +92,7 @@ export function CircleScreen() {
           </View>
         ) : null}
 
-        {Platform.OS !== 'web' && located.length > 0 ? (
+        {mapAvailable && located.length > 0 ? (
           <NeonPanel style={styles.mapPanel}>
             {/* A new key per Circle opens the map on that Circle's people. */}
             <CircleMap key={circle.id} members={located} style={styles.map} />

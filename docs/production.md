@@ -262,6 +262,108 @@ What this release changes on a server, and what to do before it goes live:
    deletion page list the new data; update the store's privacy answers to match
    (`docs/store-release/PRIVACY_AND_DATA_DECLARATIONS.md`).
 
+## The map server (Family Circle)
+
+Our own map instead of Google's and Apple's: OpenStreetMap data (free, licence ODbL), packed by
+[Protomaps](https://docs.protomaps.com) into one file, `parklane.pmtiles`, for the area we choose. The container
+`parklane-maps` (service `maps` in `backend/compose.yaml`, image `protomaps/go-pmtiles`, pinned) sends each phone
+the pieces (tiles) it looks at, and nginx serves it at `https://maps.ems-iot.com` behind Cloudflare. The backend
+neither uses nor needs it. No map company is paid; the cost is our disk (Egypt to zoom 15: 330 MB, twice) and
+traffic, most of which Cloudflare's cache absorbs.
+
+```
+Phones (MapLibre) ──HTTPS──▶ Cloudflare (caches) ──▶ nginx, maps.ems-iot.com
+                                                       ├─ /tiles/parklane.json, /tiles/parklane/{z}/{x}/{y}.mvt ──▶ parklane-maps :8090
+                                                       └─ /assets/ (label fonts, icons) ──▶ /srv/parklane/maps/assets
+```
+
+**Setting it up (once).**
+
+1. **Cloudflare:** a proxied (orange cloud) record for `maps.ems-iot.com`. A CNAME to the backend's own name
+   (`api-iot-2.ems-iot.com`) follows it when the server's IP changes; an A record must also go into the DDNS job's
+   list. Then **Rules → Cache Rules**: hostname equals `maps.ems-iot.com` → *Eligible for cache*. Cloudflare does
+   not cache `.mvt` and `.pbf` by default, so without the rule every tile reaches the server.
+2. **Folders**, owned by the user who runs `dev.sh`:
+   ```bash
+   sudo mkdir -p /srv/parklane/maps/tiles /srv/parklane/maps/assets && sudo chown -R "$(id -un)": /srv/parklane/maps
+   ```
+3. **`backend/.env`:** add `maps` to `COMPOSE_PROFILES` (`COMPOSE_PROFILES=relay,maps` when the relay is on too)
+   and set the area, `MAPS_BBOX=west,south,east,north`, and `MAPS_MAXZOOM` (see `backend/.env.example`; Egypt is
+   `24.7,22.0,37.0,31.7`, zoom 15 keeps every street and building). To see the size first, without downloading:
+   ```bash
+   docker run --rm protomaps/go-pmtiles:v1.31.2 extract https://build.protomaps.com/<YYYYMMDD>.pmtiles /tmp/x.pmtiles \
+     --bbox=24.7,22.0,37.0,31.7 --maxzoom=15 --dry-run      # a date from https://maps.protomaps.com/builds
+   ```
+4. **The map:** `./scripts/dev.sh maps-update`. It takes the newest daily build (Protomaps keeps one week), cuts
+   the area out (about a minute), checks the file (archive structure, area, zooms, not under half the current size),
+   swaps it in and starts `parklane-maps`. From then on `dev.sh server` keeps it running with the backend.
+5. **Fonts and icons** for the labels, from [basemaps-assets](https://github.com/protomaps/basemaps-assets). `-L`
+   copies the files its symlinks point to, so nothing in the folder is a link:
+   ```bash
+   mkdir /tmp/assets && cd /tmp/assets
+   curl -fsSL -o a.zip https://github.com/protomaps/basemaps-assets/archive/refs/heads/main.zip && unzip -q a.zip
+   cp -rL --no-preserve=mode basemaps-assets-main/fonts basemaps-assets-main/sprites /srv/parklane/maps/assets/
+   ```
+6. **nginx:** `/etc/nginx/conf.d/maps.conf` with the `*.ems-iot.com` Cloudflare origin certificate. It passes only
+   `parklane` on (the container also serves `parklane-prev` and a download in progress), allows GET and HEAD only,
+   limits each visitor (by `CF-Connecting-IP`) to 50 requests a second with a burst of 200, and sets cache headers:
+   tiles a day, the TileJSON an hour, fonts and icons a week.
+   ```nginx
+   map $http_cf_connecting_ip $maps_client_ip { "" $remote_addr; default $http_cf_connecting_ip; }
+   limit_req_zone $maps_client_ip zone=maps:10m rate=50r/s;
+   server {
+       listen 443 ssl;
+       server_name maps.ems-iot.com;
+       ssl_certificate     /etc/nginx/ssl/cube/cert.pem;
+       ssl_certificate_key /etc/nginx/ssl/cube/key.pem;
+       limit_req zone=maps burst=200 nodelay;
+       limit_req_status 429;
+       location = /tiles/parklane.json {
+           limit_except GET { deny all; }
+           proxy_pass http://127.0.0.1:8090/parklane.json;
+           proxy_hide_header Cache-Control;
+           add_header Cache-Control "public, max-age=3600";
+       }
+       location /tiles/parklane/ {
+           limit_except GET { deny all; }
+           proxy_pass http://127.0.0.1:8090/parklane/;
+           proxy_hide_header Cache-Control;
+           add_header Cache-Control "public, max-age=86400";
+       }
+       location /assets/ {
+           limit_except GET { deny all; }
+           alias /srv/parklane/maps/assets/;
+           disable_symlinks on;
+           types { application/x-protobuf pbf; application/json json; image/png png; }
+           gzip on;
+           gzip_types application/x-protobuf application/json;
+           add_header Cache-Control "public, max-age=604800";
+       }
+       location / { return 404; }
+   }
+   ```
+   `sudo nginx -t && sudo systemctl reload nginx`.
+7. **Monthly update**, in the crontab of the user who runs `dev.sh` (04:00 on the 1st). The update stops before
+   touching the map if a check fails, and goes back to the previous file if the server does not answer with the new
+   one:
+   ```
+   0 4 1 * * cd <checkout> && ./scripts/dev.sh maps-update >> /srv/parklane/maps/update.log 2>&1
+   ```
+8. **Check from outside:**
+   ```bash
+   curl -s https://maps.ems-iot.com/tiles/parklane.json | head -c 200; echo     # JSON with "tiles"
+   curl -s -o /dev/null -w '%{http_code}\n' https://maps.ems-iot.com/tiles/parklane/15/19227/13515.mvt   # 200 (Cairo)
+   curl -s -o /dev/null -w '%{http_code}\n' "https://maps.ems-iot.com/assets/fonts/Noto%20Sans%20Regular/0-255.pbf"  # 200
+   curl -s -o /dev/null -w '%{http_code}\n' https://maps.ems-iot.com/assets/sprites/v4/light.json        # 200
+   ```
+   A tile outside the area answers 204: normal.
+
+- **What it does not do:** address search, directions, satellite photos. Outside the area the map is empty and the
+  pins still show. A larger `MAPS_BBOX` and `./scripts/dev.sh maps-update` change that (after making the area
+  much smaller, add `--force`: the new file is then under half the old size on purpose).
+- **The licence** asks for "© OpenStreetMap" on the map; the TileJSON carries it as `attribution`.
+- **Back up:** not needed. `/srv/parklane/maps` can be left out of backups; `maps-update` downloads it again.
+
 ## Day-to-day operations
 
 | Task | How |
@@ -272,6 +374,10 @@ What this release changes on a server, and what to do before it goes live:
 | **Relay logs and health** | `docker logs -f cube-relay`; `curl https://cube-relay.ems-iot.com/relay/v1/health` |
 | **Upgrade the relay** | Set `RELAY_IMAGE` in `backend/.env` to the new version, then `cd /opt/parklane/backend && docker compose pull relay && docker compose up -d relay`. Its data (the enrolled gateways) is kept |
 | **Restart the relay** (after editing `relay.env`) | `cd /opt/parklane/backend && docker compose up -d --force-recreate relay` |
+| **Update the map now** | `./scripts/dev.sh maps-update` (cron does it monthly; log in `/srv/parklane/maps/update.log`) |
+| **Go back to the previous map** | `mv /srv/parklane/maps/tiles/parklane-prev.pmtiles /srv/parklane/maps/tiles/parklane.pmtiles && docker restart parklane-maps` |
+| **Map server logs** | `docker logs -f parklane-maps` |
+| **Upgrade the map server** | Set `MAPS_IMAGE` in `backend/.env` to a newer `protomaps/go-pmtiles:<version>` (never `:latest`), then `./scripts/dev.sh maps-update` |
 | **One apartment's logs** | `docker ps` (find `parklane-ha-…`), then `docker logs -f parklane-ha-…` |
 | **Retry a failed apartment** | `curl -X POST $API/api/admin/units/<id>/provision -H "Authorization: Bearer $KEY"` |
 | **Update an apartment's gateway** | Its page in the dashboard → **Update**: pulls the newest `GATEWAY_IMAGE` and restarts it with the same settings and devices (a tunnel box's included) |
@@ -279,7 +385,7 @@ What this release changes on a server, and what to do before it goes live:
 | **A removed gateway's data** | **Remove** keeps its devices in the volume of the same name, so **Start the gateway again** brings it back. To delete them for good: `docker volume rm cube-gw-…` |
 | **Upgrade Home Assistant** | Change `HA_IMAGE`, then per apartment `docker rm -f parklane-ha-…` and call `/provision` for it. Its data and linked accounts are kept |
 | **Set up the clinic** | Doctors and desk accounts come from the CLI: `docker exec parklane-backend npm run clinic -- …`, see [CLINIC.md](CLINIC.md#setting-up-real-doctors). Add the AI and ElevenLabs keys to `backend/.env` before Health Passport can read documents or make summaries, and read its [production checklist](CLINIC.md#production-checklist) first |
-| **Back up** | Copy `/srv/parklane` (database, the clinic's sealed files and every apartment's data) plus your `EMS_ENCRYPTION_KEY`, for example nightly |
+| **Back up** | Copy `/srv/parklane` (database, the clinic's sealed files and every apartment's data; `maps/` can be left out) plus your `EMS_ENCRYPTION_KEY`, for example nightly |
 
 ### Updating a server set up before `server/` became `backend/`
 

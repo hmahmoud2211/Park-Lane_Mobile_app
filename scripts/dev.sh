@@ -7,10 +7,14 @@
 #   ./scripts/dev.sh attach --email you@example.com --token <long-lived token> [--url http://127.0.0.1:8123]
 #                              Puts your EMS account in a test unit and attaches Home Assistant (once)
 #   ./scripts/dev.sh server    Mode 3, on the Linux server: builds the backend image and starts it (backend/compose.yaml),
-#                              with the CUBE relay when backend/.env has COMPOSE_PROFILES=relay
+#                              with the CUBE relay and the map server when backend/.env has COMPOSE_PROFILES=relay,maps
 #   ./scripts/dev.sh server --pull [<commit>]
 #                              The same with the image from Docker Hub instead of a build (default: latest)
 #   ./scripts/dev.sh push      Checks the backend, builds its image (amd64 + arm64) and pushes it to Docker Hub
+#   ./scripts/dev.sh maps-update [--build YYYYMMDD] [--force]
+#                              On the server: downloads the newest map for MAPS_BBOX, checks it, swaps it in and
+#                              (re)starts the map server. Monthly from cron (docs/production.md, "The map server").
+#                              --force: accept a file under half the current size (after making MAPS_BBOX smaller)
 #
 # Options for fake and local:
 #   --web       open the app in the web browser straight away
@@ -467,6 +471,114 @@ mode_push() {
   info "On the server: cd /opt/parklane && git pull && ./scripts/dev.sh server --pull $commit"
 }
 
+# The map server (service `maps` in backend/compose.yaml). Its tools run in the same pinned image, as this user,
+# with the tiles folder writable at /out.
+maps_compose() { (cd "$BACKEND" && DOCKER_GID="${DOCKER_GID:-$(stat -c %g /var/run/docker.sock)}" docker compose "$@"); }
+maps_tool() { maps_compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$MAPS_DIR:/out" maps "$@"; }
+
+# The served map answers: its TileJSON, and a tile from the middle of the area at zoom 10.
+maps_serving() {
+  local port="$1" bbox="$2" waited=0 tile
+  until curl -fs -m 5 "http://127.0.0.1:$port/parklane.json" 2>/dev/null | grep -q '"tiles"'; do
+    waited=$((waited + 1))
+    [ "$waited" -le 30 ] || return 1
+    sleep 1
+  done
+  tile="$(awk -v b="$bbox" 'BEGIN {
+    split(b, a, ","); pi = atan2(0, -1); n = 2 ^ 10
+    lon = (a[1] + a[3]) / 2; lat = (a[2] + a[4]) / 2 * pi / 180
+    printf "%d/%d", (lon + 180) / 360 * n, (1 - log(sin(lat) / cos(lat) + 1 / cos(lat)) / pi) / 2 * n }')"
+  [ "$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$port/parklane/10/$tile.mvt")" = 200 ]
+}
+
+# Our own map: Protomaps' newest daily OpenStreetMap build (the last week is kept), cut to MAPS_BBOX up to
+# MAPS_MAXZOOM, into parklane-new.pmtiles. Checked (archive structure, area, zoom, size), then swapped in, with the
+# old file kept as parklane-prev.pmtiles; the map server is recreated, since it reads the file's index only at start,
+# and checked again, going back to the old file if it does not answer. The first run also starts the server.
+mode_maps_update() {
+  local build="" force=0 bbox maxzoom port url header new cur prev old_size new_size days
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --build)
+        build="${2:-}"
+        [[ "$build" =~ ^[0-9]{8}$ ]] || fail "--build takes a date as YYYYMMDD, from https://maps.protomaps.com/builds"
+        shift
+        ;;
+      --force) force=1 ;;
+      *) fail "Unknown option: $1 (see the top of scripts/dev.sh)" ;;
+    esac
+    shift
+  done
+  command -v docker >/dev/null 2>&1 || fail "Docker is not installed on this machine."
+  [ -f "$BACKEND/.env" ] || fail "Create backend/.env first (copy backend/.env.example and fill it in)."
+  bbox="$(env_value MAPS_BBOX)"
+  [[ "$bbox" =~ ^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$ ]] ||
+    fail "Set MAPS_BBOX in backend/.env: the map's area as west,south,east,north in degrees, e.g. 24.7,22.0,37.0,31.7 (Egypt)."
+  maxzoom="$(env_value MAPS_MAXZOOM)"
+  maxzoom="${maxzoom:-15}"
+  [[ "$maxzoom" =~ ^[0-9]+$ ]] && [ "$maxzoom" -le 15 ] || fail "MAPS_MAXZOOM in backend/.env: a whole number up to 15."
+  MAPS_DIR="$(env_value MAPS_TILES_DIR)"
+  MAPS_DIR="${MAPS_DIR:-/srv/parklane/maps/tiles}"
+  [ -d "$MAPS_DIR" ] && [ -w "$MAPS_DIR" ] ||
+    fail "$MAPS_DIR is missing or not writable. Once: sudo mkdir -p $MAPS_DIR && sudo chown $(id -un): $MAPS_DIR"
+  port="$(env_value MAPS_PORT)"
+  port="${port:-8090}"
+  new="$MAPS_DIR/parklane-new.pmtiles"
+  cur="$MAPS_DIR/parklane.pmtiles"
+  prev="$MAPS_DIR/parklane-prev.pmtiles"
+  exec 9>"$MAPS_DIR/.maps-update.lock"
+  flock -n 9 || fail "Another maps-update is running."
+
+  bold "Map update"
+  if [ -z "$build" ]; then
+    for days in 0 1 2 3 4 5 6; do
+      build="$(date -u -d "-$days day" +%Y%m%d)"
+      curl -fsI -m 20 "https://build.protomaps.com/$build.pmtiles" >/dev/null 2>&1 && break
+      build=""
+    done
+    [ -n "$build" ] || fail "No Protomaps build from the last week answers (https://maps.protomaps.com/builds). The map stays as it is."
+  fi
+  url="https://build.protomaps.com/$build.pmtiles"
+  rm -f "$new"
+  info "Downloading $bbox, zoom 0–$maxzoom, from the $build build…"
+  # The progress bar only on a terminal: from cron it would fill the log.
+  maps_tool extract "$url" /out/parklane-new.pmtiles --bbox="$bbox" --maxzoom="$maxzoom" $([ -t 1 ] || echo --quiet) ||
+    { rm -f "$new"; fail "The download failed. The map stays as it is."; }
+
+  maps_tool verify /out/parklane-new.pmtiles >/dev/null 2>&1 ||
+    { rm -f "$new"; fail "The new file is damaged (pmtiles verify). The map stays as it is."; }
+  header="$(maps_tool show --header-json /out/parklane-new.pmtiles | tr -d ' \n')"
+  # The file must be vector tiles for the area and zooms asked for.
+  awk -v h="$header" -v b="$bbox" -v z="$maxzoom" 'BEGIN {
+    if (h !~ /"tile_type":"mvt"/ || h !~ ("\"maxzoom\":" z "[,}]")) exit 1
+    if (!match(h, /"bounds":\[[^]]*\]/)) exit 1
+    split(substr(h, RSTART + 10, RLENGTH - 11), got, ","); split(b, want, ",")
+    for (i = 1; i <= 4; i++) if (got[i] - want[i] > 0.01 || want[i] - got[i] > 0.01) exit 1
+  }' || { rm -f "$new"; fail "The new file is not the area and zooms asked for ($header). The map stays as it is."; }
+  new_size="$(stat -c %s "$new")"
+  # A build that lost data (it happens upstream) must not replace a good map unattended.
+  if [ -f "$cur" ]; then
+    old_size="$(stat -c %s "$cur")"
+    [ "$new_size" -ge $((old_size / 2)) ] || [ "$force" = 1 ] ||
+      { rm -f "$new"; fail "The new file is less than half the size of the current one. The map stays as it is (--force accepts it)."; }
+  fi
+  ok "Downloaded and checked: $((new_size / 1048576)) MB"
+
+  [ ! -f "$cur" ] || mv -f "$cur" "$prev"
+  mv "$new" "$cur"
+  maps_compose up -d --no-deps --force-recreate maps
+  if ! maps_serving "$port" "$bbox"; then
+    if [ -f "$prev" ]; then
+      mv -f "$prev" "$cur"
+      maps_compose up -d --no-deps --force-recreate maps
+      fail "The map server did not answer with the new file; the previous one is back (docker logs parklane-maps)."
+    fi
+    fail "The map server does not answer on 127.0.0.1:$port (docker logs parklane-maps)."
+  fi
+  ok "Map server on 127.0.0.1:$port serves the $build build (logs: docker logs parklane-maps)"
+  [ ! -f "$prev" ] || info "Back to the previous map: mv $prev $cur && docker restart parklane-maps"
+}
+
 # ---- Main --------------------------------------------------------------------------------
 
 command="${1:-}"
@@ -478,6 +590,7 @@ case "$command" in
   attach) mode_attach "$@" ;;
   server) mode_server "$@" ;;
   push) mode_push ;;
+  maps-update) mode_maps_update "$@" ;;
   *)
     # The comment block at the top, however long it grows.
     awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"

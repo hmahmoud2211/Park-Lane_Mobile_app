@@ -53,7 +53,7 @@ Park-Lane_Mobile_app/
 │       └── assets/                 the bundled images, and audio (Health Passport's mock only)
 ├── backend/
 │   ├── package.json + lock         only TypeScript and Node's types, for the typecheck
-│   ├── Dockerfile, compose.yaml    the production image and how it runs (one container)
+│   ├── Dockerfile, compose.yaml    the production image and how it runs (one backend container; the relay and map server beside it when turned on)
 │   ├── .env.example                every setting, documented
 │   ├── src/
 │   │   ├── index.ts                start: database, hub connections, listen
@@ -118,7 +118,7 @@ screen ──► feature hook ──► feature service ──► lib/http (fetc
 |---|---|
 | `frontend/.env.local` (from `.env.example`) | `EXPO_PUBLIC_DEVICE_BACKEND_URL`, `EXPO_PUBLIC_ASSISTANT_URL`, `EXPO_PUBLIC_HEALTH_API`, `EXPO_PUBLIC_HEALTH_API_URL`, `EXPO_PUBLIC_DEMO_TOOLS`, `EXPO_PUBLIC_VISUAL_ROUTES` for development |
 | `frontend/eas.json` | the same variables per build profile |
-| `frontend/app.config.js` | adds the Android Google Maps key (Family Circle's map) from `GOOGLE_MAPS_ANDROID_API_KEY`, an EAS environment variable (or `.env.local`), so it stays out of git; everything else is in `app.json` |
+| `frontend/app.config.js` | adds the Android Google Maps key (Family Circle's map) from `GOOGLE_MAPS_ANDROID_API_KEY`, an EAS environment variable (or `.env.local`), so it stays out of git, and sets `extra.googleMapsAndroid` so a build without the key leaves the map out (`src/config/maps.ts`); everything else is in `app.json` |
 | `frontend/src/config/` | everything the app reads; `env.ts` is the only file that touches `process.env`, except the two mock checks in `features/health/services` ([why](HEALTH_PASSPORT.md#mock-or-real-backend)) |
 | `backend/.env` (from `.env.example`) | every backend setting; `backend/src/config.ts` reads it |
 | `gateway/` | `CUBE_*` environment variables (gateway/README.md) |
