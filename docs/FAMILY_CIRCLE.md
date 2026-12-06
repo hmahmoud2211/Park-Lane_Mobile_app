@@ -14,13 +14,13 @@ update **after** the first Play Store release, because background location start
 | 1 | **Circles**: groups of people who share their location. Not tied to a unit: anyone with a Park-Lane account can join, even someone outside the compound | backend + app |
 | 2 | **Invite codes**: the owner makes a code (`XXXX-XXXX`, works once, for 24 hours) and shares it by WhatsApp or text | backend + app |
 | 3 | **Own sharing switch**: each person turns their sharing on or off themselves, per Circle. Nobody can turn it on for someone else | backend + app |
-| 4 | **Map and list**: everyone who shares is a pin (Apple Maps on iPhone, Google Maps on Android), with "seen 5 min ago" and their battery | app |
+| 4 | **Map and list**: everyone who shares is a pin on our own map (MapLibre, the same on iPhone and Android), with "seen 5 min ago" and their battery | app |
 | 5 | **Background sharing**: the phone keeps sending its position when the app is closed, about every 100 m or every minute | app |
 | 6 | **Live view**: while someone has the map open, the people they watch send their position every ~3 seconds | backend + app |
 | 7 | **Sliding pins**: pins slide smoothly to each new position instead of jumping | app |
 | 8 | **Home tile** "Family Circle" opens the new screen | app |
 | 9 | **Privacy**: positions stored encrypted, deleted when someone stops sharing, leaves, or deletes their account | backend |
-| 10 | **Map key kept out of git**: `frontend/app.config.js` reads it from an environment variable | app config |
+| 10 | **Our own map** (6 December 2026): drawn by MapLibre from `maps.ems-iot.com` in the app's colours, with our own pins. No Google key, and the places people look at stay on our server. See [The map](#the-map) | app |
 
 Not included, by the owner's choice: AirTag, Tile or other tracker tags.
 
@@ -83,32 +83,24 @@ The phone builds talk to `api-iot-2.ems-iot.com`. Deploy this branch's `backend/
 ([on_server.md](on_server.md)). Without it, the screen says "Not available yet". The database migration runs by
 itself when the backend starts.
 
-### 2. Google Maps key (Android)
+### 2. The map server
 
-In Google Cloud:
-
-1. Turn on **Maps SDK for Android**.
-2. Restrict the key to Android apps: package `com.emsiot.parklane` with two SHA-1 fingerprints, one per signing key.
-   - Test APKs (EAS keystore): run `npx eas-cli@latest credentials -p android` in `frontend/`.
-   - Google Play installs: Play Console → the app → Test and release → App integrity → App signing →
-     "App signing key certificate", SHA-1.
-3. Save the key in EAS for every environment the build profiles use (it never goes into git):
+The map needs no key. It is drawn from our own map server, `https://maps.ems-iot.com`
+([production.md](production.md), "The map server"). Both of these should print `200`:
 
 ```
-cd frontend
-npx eas-cli@latest env:set --name GOOGLE_MAPS_ANDROID_API_KEY --value YOUR_KEY \
-  --environment development --environment preview --environment production --visibility sensitive
+curl -s -o /dev/null -w '%{http_code}\n' https://maps.ems-iot.com/tiles/parklane.json
+curl -s -o /dev/null -w '%{http_code}\n' https://maps.ems-iot.com/tiles/parklane/15/19227/13515.mvt
 ```
 
-   Then make new builds: the key goes into the app when it is built.
-
-For local builds, put `GOOGLE_MAPS_ANDROID_API_KEY=...` in `frontend/.env.local` instead. Without a key Google Maps
-crashes the app as soon as a map is created, so an Android build without one leaves the map out
-(`src/config/maps.ts`) and Family Circle shows the list. iPhones use Apple Maps and need no key.
+To use another server, set `EXPO_PUBLIC_MAPS_URL` (`frontend/.env.local`, and per build profile in `eas.json`).
+The old `GOOGLE_MAPS_ANDROID_API_KEY` is no longer read: delete it from `.env.local` and from EAS
+(`npx eas-cli@latest env:delete`) once the MapLibre build is in the store.
 
 ### 3. Development build
 
-Background location doesn't work in Expo Go. Make a development build and install it on both phones:
+Background location and the map (MapLibre is native code) don't work in Expo Go: there the app opens and Family
+Circle shows the list without a map. Make a development build and install it on both phones:
 
 ```
 cd frontend
@@ -190,15 +182,60 @@ Realtime events: `location.updated` (someone moved), `location.live` (go live no
 | `src/features/circles/services/locationSharing.ts` | Permissions, start and stop |
 | `src/features/circles/services/updateMode.ts` | Normal (every ~100 m / 1 min) and live (every ~3 s) updates |
 | `src/features/circles/services/locationReport.ts` | One report, with battery |
-| `src/features/circles/services/circleRules.ts` | "Seen 5 min ago", battery colours, map camera, pin sliding |
+| `src/features/circles/services/circleRules.ts` | "Seen 5 min ago", battery colours, map camera and bounds, pin sliding, pin initials, accuracy halos |
+| `src/features/circles/services/mapStyle.ts` | The MapLibre style: the Protomaps layers over our tiles, in the theme's `basemap*` colours |
+| `src/features/circles/services/mapEngine.ts` | Whether MapLibre is in this build (not in Expo Go) |
 | `src/features/circles/hooks/` | `useCircles`, `useCircleInvites`, `useLocationSharing`, `useLiveWatch`, `useGlidingMembers` |
-| `src/features/circles/components/CircleMap.tsx` | The map (`.web.tsx`: none on the web) |
+| `src/features/circles/components/CircleMap.tsx` | The map's entry: checks MapLibre is there, then loads `CircleMapView.tsx` (`.web.tsx`: none on the web) |
+| `src/features/circles/components/CircleMapView.tsx` | The MapLibre map: camera, accuracy halos, one marker per member |
+| `src/features/circles/components/MemberPin.tsx` | A member's pin: initials in a gradient ring, battery mark, name and "last seen" |
 | `src/features/circles/context/CirclesProvider.tsx` | Goes live on `location.live`; stops sharing on sign-out |
-| `app.json` | The `expo-location`, `expo-task-manager` and `expo-maps` plugins and the permission texts |
-| `app.config.js` | Adds the Google Maps key from the environment, and `extra.googleMapsAndroid` when it is there |
-| `src/config/maps.ts` | `mapAvailable`: iPhone always; Android only in a build with the key |
+| `app.json` | The `expo-location`, `expo-task-manager` and `@maplibre/maplibre-react-native` plugins and the permission texts |
+| `src/config/maps.ts` | The map server's address (`EXPO_PUBLIC_MAPS_URL`), the furthest zoom and the label language |
+| `src/theme/colors.ts` | The map's colours (`basemap*`), the halo and the pin's name tag |
 
-New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `expo-maps`.
+New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `@maplibre/maplibre-react-native`,
+`@protomaps/basemaps`. `expo-maps` and `app.config.js` (the Google key) were removed on 6 December 2026.
+
+## The map
+
+Since 6 December 2026 the map is our own: MapLibre draws it from `maps.ems-iot.com`, so iPhone and Android show
+the same map, no build needs a Google key, and the areas people look at are not sent to Google or Apple. The
+handoff with the server's addresses and rules is
+[Family Circle map handoff to the mobile app.md](Family%20Circle%20map%20handoff%20to%20the%20mobile%20app.md).
+
+| Part | How |
+|---|---|
+| Colours | The Protomaps `dark` layers with every colour replaced by a `basemap*` token in `src/theme/colors.ts`: navy land, darker water, roads in the app's blues. Change the look there |
+| Left out | Shop and restaurant icons, road number shields, one-way arrows and house numbers, so the pins stand out (`HIDDEN_LAYERS` in `mapStyle.ts`) |
+| Labels | English first (`language` in `src/config/maps.ts`); a place with only an Arabic name shows it. `ar` gives Arabic labels |
+| Pins | `MemberPin`: initials in a ring (the Glass gradient; your own is cyan), a battery mark in the list's chip colours, the name and "last seen" under it |
+| Accuracy halo | A faint cyan disc `accuracyM` metres around each pin, moving with it |
+| Opening view | Several people: fitted as a box with room for the pins. One spot: street level on it. Worked out once, so moving pins don't move the map |
+| Zoom | To 18. The server's tiles stop at 15 and MapLibre stretches them |
+| Credit | MapLibre's credit button stays on and shows "© OpenStreetMap" (the licence requires it). Never pass `attribution={false}` |
+| Outside Egypt | The server has no tiles there: the pin shows on plain navy. The camera is not locked to Egypt |
+
+Keep `@protomaps/basemaps` on major version 5 (it matches the server's tiles and fonts), and don't use MapLibre's
+offline packs without asking: one pack is thousands of requests to the map server at once.
+
+Not built yet: member photos, saved places and today's trail (each needs the API first), 3D buildings, the
+compound's outline, and a web map (needs MapLibre GL JS and the server to allow the web app's address; in a
+browser test of this style with MapLibre GL JS 5, Arabic labels came out unjoined and left to right, so a web map
+needs that solved too).
+
+**Not yet seen on a phone.** The code passes typecheck, lint and `npm run check:circles`, but MapLibre needs a
+new development build, and nobody has made one from this change yet. Check on one Android phone and one iPhone:
+
+- [ ] The build succeeds (React Native 0.88, MapLibre 11) and the map shows, with no Google key in the build.
+- [ ] The Circle opens on its members; pins and halos slide when positions arrive; the disc's centre is the position.
+- [ ] The map pans and zooms inside the scrolling page, and its corners are rounded.
+- [ ] At zoom 17-18 in Cairo, streets and buildings stay sharp.
+- [ ] Arabic names are joined and read right to left.
+- [ ] The credit button shows "© OpenStreetMap".
+- [ ] The colours read well in daylight: roads against land, labels against both.
+- [ ] In airplane mode, an area already seen still shows.
+- [ ] Expo Go: the app opens and Family Circle shows the list without a map.
 
 ## Checks run (18 November 2026)
 

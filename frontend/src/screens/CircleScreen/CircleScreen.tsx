@@ -8,13 +8,12 @@ import { ErrorNotice } from '../../components/feedback/ErrorNotice';
 import { LoadingState } from '../../components/feedback/LoadingState';
 import { Notice } from '../../components/feedback/Notice';
 import { InnerScreenFrame } from '../../components/layout/InnerScreenFrame';
-import { mapAvailable } from '../../config/maps';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { FilterChip } from '../../components/ui/FilterChip';
 import { NeonPanel } from '../../components/ui/NeonPanel';
 import { PanelHeading } from '../../components/ui/PanelHeading';
 import { StatusChip } from '../../components/ui/StatusChip';
-import { CircleMap } from '../../features/circles/components/CircleMap';
+import { CircleMap, circleMapAvailable } from '../../features/circles/components/CircleMap';
 import { useCircleInvites } from '../../features/circles/hooks/useCircleInvites';
 import { useCircles } from '../../features/circles/hooks/useCircles';
 import { useLiveWatch } from '../../features/circles/hooks/useLiveWatch';
@@ -34,8 +33,8 @@ import { StartPanel } from './StartPanel';
 /**
  * Family Circle (docs/plans/FAMILY_CIRCLE_PLAN.md): the people in your Circles on a map, when each was last seen and
  * their battery, and your own sharing switch. Without a Circle, make one or join with a code. Owners invite anyone
- * with the app, also people outside the compound. Positions arrive live; the web app, and an Android build without
- * a Google Maps key (config/maps.ts), show the list without a map.
+ * with the app, also people outside the compound. Positions arrive live. The map is our own (MapLibre, in every
+ * iPhone and Android build); the web app and Expo Go show the list without a map.
  */
 export function CircleScreen() {
   const theme = useAppTheme();
@@ -92,7 +91,7 @@ export function CircleScreen() {
           </View>
         ) : null}
 
-        {mapAvailable && located.length > 0 ? (
+        {circleMapAvailable && located.length > 0 ? (
           <NeonPanel style={styles.mapPanel}>
             {/* A new key per Circle opens the map on that Circle's people. */}
             <CircleMap key={circle.id} members={located} style={styles.map} />

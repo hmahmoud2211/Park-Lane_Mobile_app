@@ -370,6 +370,42 @@ export const colors = {
   mapLightGlow: 'rgba(255, 200, 97, 0.22)',
   mapWalk: '#66E9A4',
   mapWalkGlow: 'rgba(102, 233, 164, 0.24)',
+  /**
+   * Family Circle's street map, drawn by MapLibre from our own map server
+   * (features/circles/services/mapStyle.ts). No design exists yet, so the map
+   * is set in the app's own navy: land is `deepNavy`, water the darker
+   * `backgroundDeep`, and roads climb through the blues so a main road reads
+   * brightest. Every value is opaque, because map layers are stacked.
+   */
+  basemapLand: palette.deepNavy,
+  /** Built-up areas, hospitals, schools and industry: a shade above the land. */
+  basemapUrban: '#0A2253',
+  basemapWater: '#00112C',
+  /** Parks, woods and scrub; farmland (the Nile valley, seen from far out) sits a little bluer. */
+  basemapPark: '#0A3340',
+  basemapFarm: '#0A2C44',
+  /** Open sand: beaches and the desert's sand areas. */
+  basemapSand: '#0D2450',
+  /** Buildings are drawn at half strength over the land, so the token is brighter than they look. */
+  basemapBuilding: '#16388A',
+  /** The dark edge under every road, and tunnels, which stay dim. */
+  basemapRoadCasing: '#04122F',
+  basemapTunnel: '#12295C',
+  basemapRoadMinor: '#1A3A80',
+  basemapRoad: '#2850A8',
+  basemapMainRoad: '#3D6FD8',
+  basemapRail: '#3A2E7A',
+  basemapBoundary: '#5B7BC4',
+  /** Labels: streets and small places, then main roads and regions, then towns; the sea's names sit back. */
+  basemapLabelMinor: '#8AA5DA',
+  basemapLabelMajor: '#A9C8FF',
+  basemapLabelCity: '#E3ECFF',
+  basemapLabelWater: '#5F86CC',
+  /** How far off a member's position may be: a faint cyan disc around their pin. */
+  circleHaloFill: 'rgba(25, 215, 255, 0.14)',
+  circleHaloStroke: 'rgba(25, 215, 255, 0.55)',
+  /** The name tag under a pin: `backgroundDeep`, nearly opaque so it reads over streets. */
+  circlePinTag: 'rgba(0, 17, 44, 0.88)',
   /** The QR's quiet zone must be light for scanners. */
   qrBackground: palette.white,
   qrForeground: palette.deepNavy,

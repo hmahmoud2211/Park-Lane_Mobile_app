@@ -1,12 +1,27 @@
 /**
- * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, the map's opening camera, and
- * live position updates reaching only Circles where the person shares.
+ * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, the map's opening camera, live
+ * position updates reaching only Circles where the person shares, and the map itself: pins' initials, accuracy
+ * halos and the MapLibre style built for our map server.
  *
  *   npm run check:circles
  */
 
 import type { Circle, CircleMember } from '../types';
-import { batteryLabel, batteryTone, cameraFor, circleInviteMessage, glideStep, lastSeenLabel, memberState, withPosition } from './circleRules';
+import { colors } from '../../../theme/colors';
+import {
+  accuracyHalos,
+  batteryLabel,
+  batteryTone,
+  boundsFor,
+  cameraFor,
+  circleInviteMessage,
+  glideStep,
+  lastSeenLabel,
+  memberInitials,
+  memberState,
+  withPosition,
+} from './circleRules';
+import { circleMapStyle, parkLaneFlavor } from './mapStyle';
 
 const NOW = Date.parse('2026-11-18T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -97,6 +112,83 @@ const checks: [string, () => void][] = [
       equal(half.lat > from.lat && half.lat < to.lat, true, 'in between');
       equal(half.lat - from.lat > (to.lat - from.lat) / 2, true, 'eases out: past halfway at half time');
       equal(glideStep(from, { lat: 30.5, lng: 31.5 }, 0.1), { lat: 30.5, lng: 31.5 }, 'far: lands at once');
+    },
+  ],
+  [
+    'the map fits several people as a box, and one spot has no box',
+    () => {
+      const at = (lat: number, lng: number) => ({ sharing: true, location: { lat, lng, accuracyM: 10, at: ago(0) } });
+      equal(boundsFor([member('a')]), null, 'nobody located');
+      equal(boundsFor([member('a', at(30.0, 31.2))]), null, 'one person');
+      equal(boundsFor([member('a', at(30.0, 31.2)), member('b', at(30.0005, 31.2005))]), null, 'together at home');
+      equal(boundsFor([member('a', at(30.0, 31.4)), member('b', at(30.2, 31.2))]), [31.2, 30, 31.4, 30.2], 'west, south, east, north');
+    },
+  ],
+  [
+    'a pin carries the initials of the first and last name',
+    () => {
+      equal(memberInitials('Kareem Khaled'), 'KK', 'two names');
+      equal(memberInitials('mona ahmed el sayed'), 'MS', 'first and last, capitals');
+      equal(memberInitials('  Omar '), 'O', 'one name');
+      equal(memberInitials('محمد علي'), 'م', 'Arabic: one letter, so two do not join');
+      equal(memberInitials(''), '?', 'no name');
+    },
+  ],
+  [
+    'the halo is a closed circle as wide as the position may be off, in metres',
+    () => {
+      const halos = accuracyHalos([
+        member('a', { sharing: true, location: { lat: 30.0, lng: 31.2, accuracyM: 100, at: ago(0) } }),
+        member('b', { sharing: true }),
+      ]);
+      equal(halos.features.length, 1, 'only members with a position');
+      equal(halos.features[0].properties.userId, 'a', 'whose');
+      const outline = halos.features[0].geometry.coordinates[0];
+      equal(outline[0], outline[outline.length - 1], 'closed');
+      const metres = ([lng, lat]: number[]) => Math.hypot((lat - 30.0) * 111_320, (lng - 31.2) * 111_320 * Math.cos((30.0 * Math.PI) / 180));
+      equal(
+        outline.every((corner) => Math.abs(metres(corner) - 100) < 0.5),
+        true,
+        'every corner 100 m away, east-west as well as north-south',
+      );
+    },
+  ],
+  [
+    'the map style points at our server, in theme colours, with nothing the server lacks',
+    () => {
+      const style = circleMapStyle('https://maps.example', colors, 'ar');
+      equal(style.sources, { protomaps: { type: 'vector', url: 'https://maps.example/tiles/parklane.json' } }, 'tiles through the map index');
+      equal(style.glyphs, 'https://maps.example/assets/fonts/{fontstack}/{range}.pbf', 'fonts');
+      equal(style.sprite, 'https://maps.example/assets/sprites/v4/dark', 'icons');
+      const ids = style.layers.map((layer) => layer.id);
+      equal(ids.includes('roads_major') && ids.includes('places_locality'), true, 'streets and place names are drawn');
+      equal(
+        ['pois', 'roads_shields', 'roads_oneway', 'address_label'].filter((id) => ids.includes(id)),
+        [],
+        'shop icons and road clutter are left out',
+      );
+      equal(
+        style.layers.every((layer) => layer.type === 'background' || ('source' in layer && layer.source === 'protomaps')),
+        true,
+        'every layer reads our tiles',
+      );
+      // The map server has these three fonts (and Arabic inside them); Devanagari is asked for only by Indian names.
+      const served = ['Noto Sans Regular', 'Noto Sans Medium', 'Noto Sans Italic', 'Noto Sans Devanagari Regular v1'];
+      const fonts = [...new Set(JSON.stringify(style.layers).match(/Noto Sans[^"]*/g) ?? [])];
+      equal(
+        fonts.filter((font) => !served.includes(font)),
+        [],
+        'fonts',
+      );
+      equal(JSON.stringify(style.layers).includes('name:ar'), true, 'Arabic labels when asked');
+
+      const { pois: _pois, landcover, ...flat } = parkLaneFlavor(colors);
+      const theme = new Set<string>(Object.values(colors));
+      equal(
+        Object.entries({ ...flat, ...landcover }).filter(([, colour]) => typeof colour === 'string' && !theme.has(colour)),
+        [],
+        'no Protomaps grey left: every part of the map is a theme colour',
+      );
     },
   ],
   ['the invite message carries the code and the app name', () => equal(circleInviteMessage('Family', 'K7Q4-9MXD', 'Parklane').includes('Parklane app') && circleInviteMessage('Family', 'K7Q4-9MXD').includes('K7Q4-9MXD'), true)],

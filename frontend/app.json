@@ -134,7 +134,7 @@
         }
       ],
       "expo-task-manager",
-      "expo-maps"
+      "@maplibre/maplibre-react-native"
     ],
     "backgroundColor": "#071B44",
     "extra": {
