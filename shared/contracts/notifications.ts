@@ -1,7 +1,7 @@
 /** The in-app inbox: GET /api/notifications, POST /api/notifications/read, GET|PUT /api/notifications/prefs. */
 
 /** What a notification is about; residents can turn each kind off (Settings → Notifications). */
-export type NotificationKind = 'requests' | 'visitors' | 'parcels' | 'bookings' | 'community' | 'bills' | 'parking' | 'account';
+export type NotificationKind = 'requests' | 'visitors' | 'parcels' | 'bookings' | 'community' | 'bills' | 'parking' | 'circles' | 'account';
 
 export interface AppNotification {
   id: string;

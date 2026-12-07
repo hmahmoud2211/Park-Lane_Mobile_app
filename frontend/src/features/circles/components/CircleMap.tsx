@@ -1,42 +1,38 @@
-import { AppleMaps, GoogleMaps } from 'expo-maps';
-import { useMemo } from 'react';
-import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 
-import { mapAvailable } from '../../../config/maps';
-import { useGlidingMembers } from '../hooks/useGlidingMembers';
-import { cameraFor, lastSeenLabel } from '../services/circleRules';
-import type { CircleMember } from '../types';
+import { isMapEngineAvailable } from '../services/mapEngine';
+import type { RoundArea } from '../services/circleRules';
+import type { CircleMember, CirclePlace } from '../types';
 
 export interface CircleMapProps {
   /** Members with a position; others are left off. */
   members: readonly CircleMember[];
+  /** The Circle's saved places, drawn as round areas with their names. */
+  places?: readonly CirclePlace[];
+  /** A place being made: where it would be and how big, with the words for its tag. Drawn apart from saved places. */
+  draft?: (RoundArea & { label: string }) | null;
+  /** Someone pressed and held the map: the spot under their finger. */
+  onPickSpot?: (spot: { lat: number; lng: number }) => void;
+  /** A finger went down on the map, or the last one came off: the page behind holds still meanwhile. */
+  onTouchingChange?: (touching: boolean) => void;
   style?: StyleProp<ViewStyle>;
 }
 
 /**
- * A Circle's members as pins on the phone's own map: Apple Maps on iPhone (no key needed), Google Maps on Android
- * (only in a build made with its key, see config/maps.ts). The camera opens on everyone; pins slide as positions
- * arrive. The web app has no map (CircleMap.web.tsx) and shows the list alone.
+ * Whether this app can draw the Circle map: every iPhone and Android build, since MapLibre needs no key. Not Expo
+ * Go, which lacks MapLibre's native code, and not the web app (CircleMap.web.tsx). Without it the Circle is a list.
  */
-export function CircleMap({ members, style }: CircleMapProps) {
-  const located = useMemo(() => members.filter((member) => member.location !== null), [members]);
-  // Where the map opens: worked out once from who was there when it appeared, so pins moving later don't yank it.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const camera = useMemo(() => cameraFor(located), [located.length]);
-  const cameraPosition = camera ? { coordinates: { latitude: camera.latitude, longitude: camera.longitude }, zoom: camera.zoom } : undefined;
-  // Pins slide to each new position instead of jumping (live view sends one every few seconds).
-  const shown = useGlidingMembers(located);
+export const circleMapAvailable = isMapEngineAvailable();
 
-  const markers = shown.map((member) => ({
-    id: member.userId,
-    coordinates: { latitude: member.location!.lat, longitude: member.location!.lng },
-    title: member.you ? `${member.name} (you)` : member.name,
-    snippet: lastSeenLabel(member.location!.at),
-  }));
-
-  if (Platform.OS === 'ios') {
-    return <AppleMaps.View style={style} cameraPosition={cameraPosition} markers={markers.map(({ snippet: _snippet, ...marker }) => marker)} />;
-  }
-  // Without its key Google Maps crashes the app, so a build that has none draws nothing.
-  return mapAvailable ? <GoogleMaps.View style={style} cameraPosition={cameraPosition} markers={markers} /> : null;
+/**
+ * A Circle's members as pins on our own map of Egypt (docs/FAMILY_CIRCLE.md), the same on iPhone and Android. The
+ * map opens on everyone, leaning back so buildings stand up; pins slide as positions arrive, each with a faint disc
+ * showing how exact its position is. Saved places are round areas under the pins.
+ */
+export function CircleMap(props: CircleMapProps) {
+  if (!circleMapAvailable) return null;
+  // MapLibre's package throws on import where its native code is missing, so it is loaded only once that is known.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { CircleMapView } = require('./CircleMapView') as typeof import('./CircleMapView');
+  return <CircleMapView {...props} />;
 }

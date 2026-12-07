@@ -21,6 +21,8 @@ export const env = {
    * tampered answer from sending the app's token to a name someone else holds a certificate for.
    */
   gatewayTlsZones: process.env.EXPO_PUBLIC_GATEWAY_TLS_ZONES,
+  /** Our own map server, which draws Family Circle's map (config/maps.ts). Unset: https://maps.ems-iot.com. */
+  mapsUrl: process.env.EXPO_PUBLIC_MAPS_URL,
   /** `1` gives every screen a web address for the visual-regression script. */
   visualRoutes: process.env.EXPO_PUBLIC_VISUAL_ROUTES,
   /**

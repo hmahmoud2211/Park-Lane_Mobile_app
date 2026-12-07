@@ -10,7 +10,8 @@
       "environment": "development",
       "env": {
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
-        "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com"
+        "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
+        "EXPO_PUBLIC_MAPS_URL": "https://maps.ems-iot.com"
       }
     },
     "preview": {
@@ -21,7 +22,8 @@
       },
       "env": {
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
-        "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com"
+        "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
+        "EXPO_PUBLIC_MAPS_URL": "https://maps.ems-iot.com"
       }
     },
     "store-preview": {
@@ -29,6 +31,7 @@
       "env": {
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
         "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
+        "EXPO_PUBLIC_MAPS_URL": "https://maps.ems-iot.com",
         "EXPO_PUBLIC_STORE_MODE": "1",
         "EXPO_PUBLIC_DEMO_TOOLS": "0"
       }
@@ -39,6 +42,7 @@
       "env": {
         "EXPO_PUBLIC_DEVICE_BACKEND_URL": "https://api-iot-2.ems-iot.com",
         "EXPO_PUBLIC_ASSISTANT_URL": "https://attal-voice-2.ems-iot.com",
+        "EXPO_PUBLIC_MAPS_URL": "https://maps.ems-iot.com",
         "EXPO_PUBLIC_STORE_MODE": "1",
         "EXPO_PUBLIC_DEMO_TOOLS": "0"
       }

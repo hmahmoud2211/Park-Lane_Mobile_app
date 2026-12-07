@@ -1278,6 +1278,40 @@ const MIGRATIONS: readonly string[] = [
     DELETE FROM circle_invites WHERE created_by = OLD.user_id AND circle_id = OLD.circle_id AND used_at IS NULL;
   END;
   `,
+  `
+  -- Family Circle places (circles/places.ts): round areas a Circle saved, such as Home or School. area: sealed JSON
+  -- { lat, lng, radiusM }, sealed like positions because a home's spot is personal data.
+  CREATE TABLE circle_places (
+    id TEXT PRIMARY KEY,
+    circle_id TEXT NOT NULL REFERENCES circles(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    area TEXT NOT NULL,
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX circle_places_circle ON circle_places(circle_id);
+
+  -- Who is inside which place right now (since: ms), so "arrived" and "left" are told once each. A row exists only
+  -- while the person shares in the place's Circle.
+  CREATE TABLE circle_place_presence (
+    place_id TEXT NOT NULL REFERENCES circle_places(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    since INTEGER NOT NULL,
+    PRIMARY KEY (place_id, user_id)
+  );
+  CREATE INDEX circle_place_presence_user ON circle_place_presence(user_id);
+
+  CREATE TRIGGER circle_place_presence_end_on_leave AFTER DELETE ON circle_members
+  BEGIN
+    DELETE FROM circle_place_presence
+      WHERE user_id = OLD.user_id AND place_id IN (SELECT id FROM circle_places WHERE circle_id = OLD.circle_id);
+  END;
+  CREATE TRIGGER circle_place_presence_end_on_unshare AFTER UPDATE OF sharing ON circle_members WHEN NEW.sharing = 0
+  BEGIN
+    DELETE FROM circle_place_presence
+      WHERE user_id = OLD.user_id AND place_id IN (SELECT id FROM circle_places WHERE circle_id = OLD.circle_id);
+  END;
+  `,
 ];
 
 let instance: DatabaseSync | null = null;

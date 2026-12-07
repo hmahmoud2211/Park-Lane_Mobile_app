@@ -57,8 +57,8 @@ The invited person does **not** have to live in the compound. They only need a P
 | D6 | How often a phone reports | About every 100 m of movement, at most once a minute | Saves battery. Life360 works the same way. |
 | D7 | What is kept | Only each person's **latest** position (Phase 1). History comes in Phase 3 | Small database, less personal data. |
 | D8 | Coordinates at rest | Sealed (`ems/secrets.ts`), like health text | A location is personal data. We never search by place on the server. |
-| D9 | Map library | `expo-maps` (Apple Maps on iOS, Google Maps on Android) | An Expo module. No key on iOS. |
-| D10 | Web app | A list (name, last update, battery), no map | `expo-maps` has no web version. A browser cannot share in the background. |
+| D9 | Map library | MapLibre (`@maplibre/maplibre-react-native`) drawing our own map server's tiles. Changed on 6 December 2026 from `expo-maps` (Apple Maps on iOS, Google Maps on Android) | One map on both phones, in our colours, no Google key, and the places people look at stay with us. See [FAMILY_CIRCLE.md](../FAMILY_CIRCLE.md#the-map). |
+| D10 | Web app | A list (name, last update, battery), no map | MapLibre's React Native package has no web version. A browser cannot share in the background. |
 
 ## 4. How it works
 
@@ -152,11 +152,12 @@ Realtime events in `events.ts`:
 
 - **Install** from `frontend/`:
   `npx expo install expo-location expo-task-manager expo-battery expo-maps`
+  (`expo-maps` was later replaced by `@maplibre/maplibre-react-native` and `@protomaps/basemaps`, see D9)
 - **`app.json`**, the `expo-location` plugin:
   - `isIosBackgroundLocationEnabled: true`, `isAndroidBackgroundLocationEnabled: true`
   - `locationAlwaysAndWhenInUsePermission` and `locationWhenInUsePermission`, for example:
     "Park-Lane shares your location with the people in your Family Circle, only when you turn sharing on."
-  - a Google Maps API key for Android (`expo-maps`), stored as an EAS secret, not in git
+  - a Google Maps API key for Android (`expo-maps`), stored as an EAS secret, not in git (no longer needed, see D9)
 - **Feature folder:** `frontend/src/features/circles/`
   - `services/circlesApi.ts`: the routes above, through `call()` (`features/ems/services/emsHttp.ts`)
   - `services/backgroundTask.ts`: `TaskManager.defineTask(...)` at the top level, imported in the app's entry

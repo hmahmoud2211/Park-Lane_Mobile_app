@@ -7,6 +7,7 @@ import type {
   LocationReport,
   LocationReportResult,
   LocationToken,
+  NewCirclePlace,
   OpenCircleInvite,
 } from '../types';
 
@@ -49,6 +50,12 @@ export const joinCircle = (code: string) => call<Circle>('/api/circles/join', { 
 
 /** Owners remove anyone; anyone removes themselves (leaving). Answers with my Circles as they are now. */
 export const removeMember = (id: string, userId: string) => call<Circle[]>(`${circlePath(id)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+
+/** Saves a place such as Home (anyone in the Circle). 409 `conflict` at 10 places. Answers the Circle with it in. */
+export const addPlace = (id: string, place: NewCirclePlace) => call<Circle>(`${circlePath(id)}/places`, { method: 'POST', body: place });
+
+/** Whoever saved the place, or an owner. Answers the Circle without it. */
+export const removePlace = (id: string, placeId: string) => call<Circle>(`${circlePath(id)}/places/${encodeURIComponent(placeId)}`, { method: 'DELETE' });
 
 /** The Circle's map is open: its sharing members send fast updates for the next minute. Repeat every ~30 s. */
 export const watchCircle = (circleId: string) => call<LiveWatch>('/api/location/watch', { method: 'POST', body: { circleId } });

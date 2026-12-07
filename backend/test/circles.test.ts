@@ -7,11 +7,12 @@ import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
 import type { Circle, CircleInvite, CircleInvitePreview, LiveWatch, LocationReportResult, LocationToken, OpenCircleInvite } from '../../shared/contracts/circles.ts';
+import type { NotificationPage } from '../../shared/contracts/notifications.ts';
 
 /**
  * Family Circle: making Circles, invite codes (also for people outside any unit), each member's own sharing, what
- * others may see, location reports and their checks, the background task's narrow token, leaving and removal, and
- * account deletion.
+ * others may see, location reports and their checks, the background task's narrow token, leaving and removal,
+ * account deletion, a point's speed, and saved places with their "arrived" and "left" alerts.
  */
 
 async function freePort(): Promise<number> {
@@ -363,5 +364,155 @@ describe('account deletion', () => {
     assert.deepEqual(seen?.members.map((member) => member.name), ['Son']);
     assert.equal(db().prepare('SELECT 1 FROM member_locations WHERE user_id = ?').get(father.id), undefined);
     assert.equal(db().prepare('SELECT 1 FROM circle_members WHERE user_id = ?').get(father.id), undefined);
+  });
+});
+
+/** A time a little after the last one asked for, so each report is newer than the one before. */
+let ahead = 0;
+function soon(): Date {
+  ahead += 20;
+  return new Date(Date.now() + ahead);
+}
+
+describe('speed', () => {
+  test('a point’s speed reaches the people who may see it; a phone that cannot tell sends none', async () => {
+    const { father, son, circle } = await family();
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: true } }));
+    const seenSpeed = async () => (await circleOf(father.token, circle.id))?.members.find((member) => member.userId === son.id)?.location?.speedMps;
+
+    ok(await api('POST', '/api/location/report', { token: son.token, body: { points: [{ ...point(30.05, 31.23, soon()), speedMps: 12.345 }], battery: null } }));
+    assert.equal(await seenSpeed(), 12.3);
+
+    // iPhones send -1 when they cannot tell; older apps send nothing.
+    ok(await api('POST', '/api/location/report', { token: son.token, body: { points: [{ ...point(30.05, 31.23, soon()), speedMps: -1 }], battery: null } }));
+    assert.equal(await seenSpeed(), null);
+    ok(await api('POST', '/api/location/report', { token: son.token, body: { points: [point(30.05, 31.23, soon())], battery: null } }));
+    assert.equal(await seenSpeed(), null);
+  });
+});
+
+const SCHOOL = { name: '  School ', lat: 30.06, lng: 31.25, radiusM: 150 };
+/** A point this many metres north of the school's centre (about 111 m for every 0.001° of latitude). */
+const northOfSchool = (metres: number, accuracyM = 15) => point(SCHOOL.lat + metres / 111_320, SCHOOL.lng, soon(), accuracyM);
+/** The Family Circle alerts in someone's inbox, oldest first. */
+const alertsOf = async (token: string) =>
+  ok(await api<NotificationPage>('GET', '/api/notifications', { token }))
+    .items.filter((item) => item.kind === 'circles')
+    .map((item) => item.title)
+    .reverse();
+const insideNow = (userId: string) => Number((db().prepare('SELECT COUNT(*) AS n FROM circle_place_presence WHERE user_id = ?').get(userId) as { n: number }).n);
+
+describe('saved places', () => {
+  test('anyone in the Circle saves a place; whoever saved it or an owner removes it', async () => {
+    const { father, son, circle } = await family();
+    const outsider = await person('Outsider');
+
+    const withSchool = ok(await api<Circle>('POST', `/api/circles/${circle.id}/places`, { token: son.token, body: SCHOOL }));
+    const school = withSchool.places?.[0];
+    assert.equal(withSchool.places?.length, 1);
+    assert.deepEqual(
+      { name: school?.name, lat: school?.lat, lng: school?.lng, radiusM: school?.radiusM, addedBy: school?.addedBy, removable: school?.removable },
+      { name: 'School', lat: 30.06, lng: 31.25, radiusM: 150, addedBy: 'Son', removable: true },
+    );
+
+    // Sealed at rest, like positions.
+    const stored = db().prepare('SELECT area FROM circle_places WHERE id = ?').get(school!.id) as { area: string };
+    assert.doesNotMatch(stored.area, /30\.06/);
+
+    const withHome = ok(await api<Circle>('POST', `/api/circles/${circle.id}/places`, { token: father.token, body: { name: 'Home', lat: 30.01, lng: 31.2, radiusM: 100 } }));
+    const home = withHome.places?.find((place) => place.name === 'Home');
+    // The owner may remove both; the son only his own.
+    assert.deepEqual(withHome.places?.map((place) => place.removable), [true, true]);
+    assert.deepEqual((await circleOf(son.token, circle.id))?.places?.map((place) => [place.name, place.removable]), [
+      ['School', true],
+      ['Home', false],
+    ]);
+    assert.equal((await api('DELETE', `/api/circles/${circle.id}/places/${home!.id}`, { token: son.token })).status, 403);
+    assert.equal((await api('DELETE', `/api/circles/${circle.id}/places/${school!.id}`, { token: outsider.token })).status, 404);
+    assert.equal((await api('POST', `/api/circles/${circle.id}/places`, { token: outsider.token, body: SCHOOL })).status, 404);
+
+    const afterRemoval = ok(await api<Circle>('DELETE', `/api/circles/${circle.id}/places/${school!.id}`, { token: father.token }));
+    assert.deepEqual(afterRemoval.places?.map((place) => place.name), ['Home']);
+    assert.equal((await api('DELETE', `/api/circles/${circle.id}/places/${school!.id}`, { token: father.token })).status, 404);
+  });
+
+  test('a place needs a name, a spot and a sensible size, and a Circle holds ten', async () => {
+    const { father, circle } = await family();
+    for (const body of [
+      { ...SCHOOL, name: '   ' },
+      { ...SCHOOL, lat: 95 },
+      { ...SCHOOL, lng: 'east' },
+      { ...SCHOOL, radiusM: 10 },
+      { ...SCHOOL, radiusM: 5000 },
+    ]) {
+      assert.equal((await api('POST', `/api/circles/${circle.id}/places`, { token: father.token, body })).status, 400, JSON.stringify(body));
+    }
+    for (let n = 1; n <= 10; n += 1) {
+      ok(await api('POST', `/api/circles/${circle.id}/places`, { token: father.token, body: { ...SCHOOL, name: `Place ${n}` } }));
+    }
+    assert.equal((await api('POST', `/api/circles/${circle.id}/places`, { token: father.token, body: SCHOOL })).status, 409);
+  });
+
+  test('the others are told once when a sharing member arrives at a place, and once when they leave', async () => {
+    const { father, son, circle } = await family();
+    ok(await api('POST', `/api/circles/${circle.id}/places`, { token: father.token, body: SCHOOL }));
+    const report = async (body: ReturnType<typeof point>) => ok(await api('POST', '/api/location/report', { token: son.token, body: { points: [body], battery: null } }));
+
+    // Not sharing: no position is kept, so nothing is told.
+    await report(northOfSchool(0));
+    assert.deepEqual(await alertsOf(father.token), []);
+
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: true } }));
+    await report(northOfSchool(2000));
+    assert.deepEqual(await alertsOf(father.token), []);
+
+    // A fix too rough to tell which side of the edge it is on changes nothing.
+    await report(northOfSchool(20, 900));
+    assert.deepEqual(await alertsOf(father.token), []);
+
+    await report(northOfSchool(100));
+    await report(northOfSchool(40));
+    assert.deepEqual(await alertsOf(father.token), ['Son arrived at School']);
+
+    // Just past the edge is not leaving yet: a phone at the gate would otherwise come and go all day.
+    await report(northOfSchool(180));
+    assert.deepEqual(await alertsOf(father.token), ['Son arrived at School']);
+
+    await report(northOfSchool(400));
+    await report(northOfSchool(900));
+    assert.deepEqual(await alertsOf(father.token), ['Son arrived at School', 'Son left School']);
+
+    // The alert names the Circle and opens it; the son himself is told nothing.
+    const [latest] = ok(await api<NotificationPage>('GET', '/api/notifications', { token: father.token })).items;
+    assert.equal(latest.body, 'Family Circle “Family”');
+    assert.deepEqual(latest.ref, { type: 'circle', id: circle.id });
+    assert.deepEqual(await alertsOf(son.token), []);
+  });
+
+  test('someone already inside a new place does not "arrive", and Circle alerts can be turned off', async () => {
+    const { father, son, circle } = await family();
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: true } }));
+    const report = async (body: ReturnType<typeof point>) => ok(await api('POST', '/api/location/report', { token: son.token, body: { points: [body], battery: null } }));
+
+    await report(northOfSchool(30));
+    ok(await api('POST', `/api/circles/${circle.id}/places`, { token: father.token, body: SCHOOL }));
+    await report(northOfSchool(20));
+    assert.deepEqual(await alertsOf(father.token), []);
+    await report(northOfSchool(800));
+    assert.deepEqual(await alertsOf(father.token), ['Son left School']);
+
+    // Stopping sharing forgets where the son was, so sharing again inside the place is an arrival.
+    await report(northOfSchool(10));
+    assert.deepEqual(await alertsOf(father.token), ['Son left School', 'Son arrived at School']);
+    assert.equal(insideNow(son.id), 1);
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: false } }));
+    assert.equal(insideNow(son.id), 0);
+
+    // The father turns Family Circle alerts off: the son's next arrival is not put in his inbox.
+    ok(await api('PUT', '/api/notifications/prefs', { token: father.token, body: { circles: false } }));
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: true } }));
+    await report(northOfSchool(10));
+    assert.equal(insideNow(son.id), 1);
+    assert.deepEqual(await alertsOf(father.token), ['Son left School', 'Son arrived at School']);
   });
 });

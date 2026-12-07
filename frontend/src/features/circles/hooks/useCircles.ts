@@ -4,7 +4,7 @@ import { useEms } from '../../ems/hooks/useEms';
 import { EmsError, emsErrorText } from '../../ems/services/emsHttp';
 import * as api from '../services/circlesApi';
 import { withPosition } from '../services/circleRules';
-import type { Circle, CircleInvitePreview } from '../types';
+import type { Circle, CircleInvitePreview, NewCirclePlace } from '../types';
 
 export type CirclesState =
   /** Signed out, or a backend without Family Circle (it answers the routes with a bare 404). */
@@ -130,6 +130,11 @@ export function useCircles() {
     [settle],
   );
 
+  /** Saves a place in the Circle, such as Home. */
+  const addPlace = useCallback(async (id: string, place: NewCirclePlace) => replace(await api.addPlace(id, place)), [replace]);
+
+  const removePlace = useCallback(async (id: string, placeId: string) => replace(await api.removePlace(id, placeId)), [replace]);
+
   const state: CirclesState = !key ? { status: 'hidden' } : loaded?.key === key ? loaded.outcome : { status: 'loading' };
-  return { state, reload, create, check, join, rename, setSharing, removeMember, remove };
+  return { state, reload, create, check, join, rename, setSharing, removeMember, remove, addPlace, removePlace };
 }

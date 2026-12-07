@@ -1,12 +1,33 @@
 /**
- * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, the map's opening camera, and
- * live position updates reaching only Circles where the person shares.
+ * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, speed, saved places, the map's
+ * opening camera, live position updates reaching only Circles where the person shares, and the map itself: pins'
+ * initials, accuracy halos, place areas and the MapLibre style built for our map server, flat and in 3D.
  *
  *   npm run check:circles
  */
 
-import type { Circle, CircleMember } from '../types';
-import { batteryLabel, batteryTone, cameraFor, circleInviteMessage, glideStep, lastSeenLabel, memberState, withPosition } from './circleRules';
+import type { Circle, CircleMember, CirclePlace } from '../types';
+import { colors } from '../../../theme/colors';
+import {
+  accuracyHalos,
+  batteryLabel,
+  batteryTone,
+  boundsFor,
+  cameraFor,
+  circleInviteMessage,
+  glideStep,
+  lastSeenLabel,
+  memberInitials,
+  memberState,
+  memberStatusLine,
+  membersAt,
+  metresBetween,
+  placeAreas,
+  placeAt,
+  speedLabel,
+  withPosition,
+} from './circleRules';
+import { circleMapStyle, parkLaneFlavor } from './mapStyle';
 
 const NOW = Date.parse('2026-11-18T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -32,6 +53,17 @@ const member = (userId: string, fields: Partial<CircleMember> = {}): CircleMembe
 });
 
 const circle = (id: string, members: CircleMember[]): Circle => ({ id, name: id, role: 'owner', sharing: false, members });
+
+const place = (id: string, name: string, lat: number, lng: number, radiusM: number): CirclePlace => ({
+  id,
+  name,
+  lat,
+  lng,
+  radiusM,
+  addedBy: 'Mona',
+  createdAt: '2026-11-01T10:00:00.000Z',
+  removable: true,
+});
 
 const checks: [string, () => void][] = [
   [
@@ -97,6 +129,163 @@ const checks: [string, () => void][] = [
       equal(half.lat > from.lat && half.lat < to.lat, true, 'in between');
       equal(half.lat - from.lat > (to.lat - from.lat) / 2, true, 'eases out: past halfway at half time');
       equal(glideStep(from, { lat: 30.5, lng: 31.5 }, 0.1), { lat: 30.5, lng: 31.5 }, 'far: lands at once');
+    },
+  ],
+  [
+    'the map fits several people as a box, and one spot has no box',
+    () => {
+      const at = (lat: number, lng: number) => ({ sharing: true, location: { lat, lng, accuracyM: 10, at: ago(0) } });
+      equal(boundsFor([member('a')]), null, 'nobody located');
+      equal(boundsFor([member('a', at(30.0, 31.2))]), null, 'one person');
+      equal(boundsFor([member('a', at(30.0, 31.2)), member('b', at(30.0005, 31.2005))]), null, 'together at home');
+      equal(boundsFor([member('a', at(30.0, 31.4)), member('b', at(30.2, 31.2))]), [31.2, 30, 31.4, 30.2], 'west, south, east, north');
+    },
+  ],
+  [
+    'a pin carries the initials of the first and last name',
+    () => {
+      equal(memberInitials('Kareem Khaled'), 'KK', 'two names');
+      equal(memberInitials('mona ahmed el sayed'), 'MS', 'first and last, capitals');
+      equal(memberInitials('  Omar '), 'O', 'one name');
+      equal(memberInitials('محمد علي'), 'م', 'Arabic: one letter, so two do not join');
+      equal(memberInitials(''), '?', 'no name');
+    },
+  ],
+  [
+    'the halo is a closed circle as wide as the position may be off, in metres',
+    () => {
+      const halos = accuracyHalos([
+        member('a', { sharing: true, location: { lat: 30.0, lng: 31.2, accuracyM: 100, at: ago(0) } }),
+        member('b', { sharing: true }),
+      ]);
+      equal(halos.features.length, 1, 'only members with a position');
+      equal(halos.features[0].properties.id, 'a', 'whose');
+      const outline = halos.features[0].geometry.coordinates[0];
+      equal(outline[0], outline[outline.length - 1], 'closed');
+      const metres = ([lng, lat]: number[]) => Math.hypot((lat - 30.0) * 111_320, (lng - 31.2) * 111_320 * Math.cos((30.0 * Math.PI) / 180));
+      equal(
+        outline.every((corner) => Math.abs(metres(corner) - 100) < 0.5),
+        true,
+        'every corner 100 m away, east-west as well as north-south',
+      );
+    },
+  ],
+  [
+    'the map style points at our server, in theme colours, with nothing the server lacks',
+    () => {
+      const style = circleMapStyle('https://maps.example', colors, 'ar');
+      equal(style.sources, { protomaps: { type: 'vector', url: 'https://maps.example/tiles/parklane.json' } }, 'tiles through the map index');
+      equal(style.glyphs, 'https://maps.example/assets/fonts/{fontstack}/{range}.pbf', 'fonts');
+      equal(style.sprite, 'https://maps.example/assets/sprites/v4/dark', 'icons');
+      const ids = style.layers.map((layer) => layer.id);
+      equal(ids.includes('roads_major') && ids.includes('places_locality'), true, 'streets and place names are drawn');
+      equal(
+        ['pois', 'roads_shields', 'roads_oneway', 'address_label'].filter((id) => ids.includes(id)),
+        [],
+        'shop icons and road clutter are left out',
+      );
+      equal(
+        style.layers.every((layer) => layer.type === 'background' || ('source' in layer && layer.source === 'protomaps')),
+        true,
+        'every layer reads our tiles',
+      );
+      // The map server has these three fonts (and Arabic inside them); Devanagari is asked for only by Indian names.
+      const served = ['Noto Sans Regular', 'Noto Sans Medium', 'Noto Sans Italic', 'Noto Sans Devanagari Regular v1'];
+      const fonts = [...new Set(JSON.stringify(style.layers).match(/Noto Sans[^"]*/g) ?? [])];
+      equal(
+        fonts.filter((font) => !served.includes(font)),
+        [],
+        'fonts',
+      );
+      equal(JSON.stringify(style.layers).includes('name:ar'), true, 'Arabic labels when asked');
+
+      const { pois: _pois, landcover, ...flat } = parkLaneFlavor(colors);
+      const theme = new Set<string>(Object.values(colors));
+      equal(
+        Object.entries({ ...flat, ...landcover }).filter(([, colour]) => typeof colour === 'string' && !theme.has(colour)),
+        [],
+        'no Protomaps grey left: every part of the map is a theme colour',
+      );
+    },
+  ],
+  [
+    'tilted, the buildings stand up under the labels; flat, they stay flat',
+    () => {
+      const flat = circleMapStyle('https://maps.example', colors, 'en').layers;
+      equal(flat.some((layer) => layer.id === 'buildings' && layer.type === 'fill'), true, 'flat by default');
+      equal(flat.some((layer) => layer.type === 'fill-extrusion'), false, 'nothing stands up on a flat map');
+
+      const tilted = circleMapStyle('https://maps.example', colors, 'en', true).layers;
+      const ids = tilted.map((layer) => layer.id);
+      equal(ids.includes('buildings'), false, 'the flat buildings are replaced');
+      equal(tilted.length, flat.length, 'one layer swapped for one');
+      const standing = tilted.find((layer) => layer.id === 'buildings_3d');
+      equal(standing?.type, 'fill-extrusion', 'buildings stand up');
+      equal(standing && 'source-layer' in standing ? standing['source-layer'] : null, 'buildings', 'from the tiles’ buildings');
+      const at = ids.indexOf('buildings_3d');
+      const firstLabel = tilted.findIndex((layer) => layer.type === 'symbol');
+      equal(at === firstLabel - 1, true, 'above every road, under the first label');
+      equal(ids.indexOf('roads_major') < at, true, 'roads are not painted over walls');
+      equal(JSON.stringify(standing).includes('"height"') && JSON.stringify(standing).includes('"min_height"'), true, 'heights come from the map');
+    },
+  ],
+  [
+    'a speed shows only while someone is on the move, and only while it is fresh',
+    () => {
+      const going = (speedMps: number | null | undefined, age = 10_000) => ({ lat: 30, lng: 31, accuracyM: 10, at: ago(age), speedMps });
+      equal(speedLabel(going(11.7), NOW), '42 km/h', 'driving');
+      equal(speedLabel(going(1.4), NOW), '5 km/h', 'walking');
+      equal(speedLabel(going(0.3), NOW), null, 'standing still: the position only wobbles');
+      equal(speedLabel(going(null), NOW), null, 'the phone gave no speed');
+      equal(speedLabel(going(undefined), NOW), null, 'an older app or backend');
+      equal(speedLabel(going(25, 5 * 60_000), NOW), null, 'five minutes old says nothing about now');
+    },
+  ],
+  [
+    'someone inside a saved place is "at" it; in two at once, the nearer centre wins',
+    () => {
+      const school = place('school', 'School', 30.0, 31.2, 150);
+      const town = place('town', 'Town', 30.001, 31.2, 2000);
+      // 0.001° of latitude is about 111 m.
+      equal(placeAt({ lat: 30.001, lng: 31.2 }, [school])?.id, 'school', '111 m from the centre of a 150 m place');
+      equal(placeAt({ lat: 30.002, lng: 31.2 }, [school]), null, '222 m away: outside');
+      equal(placeAt({ lat: 30.0002, lng: 31.2 }, [town, school])?.id, 'school', 'in both: the school is nearer');
+      equal(placeAt({ lat: 30.0, lng: 31.2 }, []), null, 'no places saved');
+      equal(Math.round(metresBetween({ lat: 30.0, lng: 31.2 }, { lat: 30.0, lng: 31.21 })), 964, 'east-west metres shrink away from the equator');
+
+      const members = [
+        member('Mona', { sharing: true, location: { lat: 30.0003, lng: 31.2, accuracyM: 10, at: ago(0) } }),
+        member('Omar', { sharing: true, location: { lat: 30.01, lng: 31.2, accuracyM: 10, at: ago(0) } }),
+        member('Sara', { sharing: true }),
+      ];
+      equal(membersAt(school, members, [school, town]), ['Mona'], 'who is at school');
+      equal(membersAt(town, members, [school, town]), ['Omar'], 'Mona counts for the school, not the town around it');
+    },
+  ],
+  [
+    'the line under a pin says the place, the speed and when, leaving out what is not known',
+    () => {
+      const school = place('school', 'School', 30.0, 31.2, 150);
+      const here = { lat: 30.0, lng: 31.2, accuracyM: 10 };
+      equal(memberStatusLine({ ...here, at: ago(10_000), speedMps: 11.7 }, [school], NOW), 'At School · 42 km/h · Just now', 'everything');
+      equal(memberStatusLine({ ...here, at: ago(5 * 60_000), speedMps: 11.7 }, [school], NOW), 'At School · 5 min ago', 'an old speed is dropped');
+      equal(memberStatusLine({ ...here, lat: 30.1, at: ago(10_000), speedMps: 0 }, [school], NOW), 'Just now', 'elsewhere, standing still');
+    },
+  ],
+  [
+    'a saved place is drawn as a closed circle of its own size, named by its id',
+    () => {
+      const areas = placeAreas([place('home', 'Home', 30.0, 31.2, 250)]);
+      equal(areas.features.length, 1, 'one area per place');
+      equal(areas.features[0].properties.id, 'home', 'which place');
+      const outline = areas.features[0].geometry.coordinates[0];
+      equal(outline[0], outline[outline.length - 1], 'closed');
+      equal(
+        outline.every((corner) => Math.abs(metresBetween({ lat: 30.0, lng: 31.2 }, { lat: corner[1], lng: corner[0] }) - 250) < 1),
+        true,
+        'every corner 250 m from the centre',
+      );
+      equal(placeAreas([]).features, [], 'no places, nothing drawn');
     },
   ],
   ['the invite message carries the code and the app name', () => equal(circleInviteMessage('Family', 'K7Q4-9MXD', 'Parklane').includes('Parklane app') && circleInviteMessage('Family', 'K7Q4-9MXD').includes('K7Q4-9MXD'), true)],

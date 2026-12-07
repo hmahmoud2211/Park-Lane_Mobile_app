@@ -12,6 +12,7 @@ import * as invites from '../repositories/circleInvites.ts';
 import * as circles from '../repositories/circles.ts';
 import { findMemberLocations } from '../repositories/memberLocations.ts';
 import { positionOf } from './location.ts';
+import { createPlace, markInside, presentPlaces, removePlace as dropPlace } from './places.ts';
 
 /**
  * Family Circles (docs/plans/FAMILY_CIRCLE_PLAN.md): groups of accounts that share their location and battery. A
@@ -83,6 +84,7 @@ function present(circle: circles.CircleRow, viewerId: string): Circle {
         battery,
       };
     }),
+    places: presentPlaces(circle.id, me),
   };
 }
 
@@ -134,6 +136,32 @@ export function setSharing(user: User, circleId: string, sharingInput: unknown):
   }
   membership(user, circleId);
   circles.setSharing(circleId, user.id, sharingInput);
+  tellMembers(circleId);
+  return circleFor(user, circleId);
+}
+
+// ---- places ----
+
+/** Saves a place (anyone in the Circle). Members inside it already are noted quietly: nobody "arrives" where they stand. */
+export function addPlace(user: User, circleId: string, body: Record<string, unknown>, now = Date.now()): Circle {
+  membership(user, circleId);
+  transaction(() => {
+    const place = createPlace(circleId, user.id, body, now);
+    const sharing = circles.listMembers(circleId).filter((member) => member.sharing);
+    const saved = findMemberLocations(sharing.map((member) => member.userId));
+    const positions = sharing.flatMap((member) => {
+      const { location } = positionOf(member.userId, saved.get(member.userId));
+      return location ? [{ userId: member.userId, lat: location.lat, lng: location.lng }] : [];
+    });
+    markInside(place.id, place.area, positions, now);
+  });
+  tellMembers(circleId);
+  return circleFor(user, circleId);
+}
+
+/** Removes a place: whoever saved it, or an owner. */
+export function removePlace(user: User, circleId: string, placeId: string): Circle {
+  dropPlace(circleId, placeId, membership(user, circleId));
   tellMembers(circleId);
   return circleFor(user, circleId);
 }

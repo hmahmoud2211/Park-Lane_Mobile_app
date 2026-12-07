@@ -26,6 +26,7 @@ export const kindLabels: Record<NotificationKind, string> = {
   community: 'Announcements and events',
   bills: 'Bills and payments',
   parking: 'Parking',
+  circles: 'Family Circle: arriving and leaving places',
   account: 'Your account',
 };
 
