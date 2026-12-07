@@ -15,6 +15,169 @@ Updated: October 16, 2026"). Nothing here promises approval.
 
 ---
 
+## Build 14 (7 December 2026): what changed and what to do
+
+Build 13 was rejected on 30 November 2026 (Guideline 2.1, "Information Needed"). Build 14 is version **1.0.0
+(14)**, made from branch `release/ios-build-14` (Master with Family Circle, plus the release work of
+`release/play-v4`). Sections 1–13 below describe builds 12–13; where they disagree, this section wins.
+
+### What changed in build 14
+
+| Change | Why |
+|---|---|
+| Family Circle is in the app (location sharing with family, also in the background, map from `maps.ems-iot.com`) | New feature on Master |
+| Health Passport and the clinic are still out of the store build. `npm run check:store` checks it, and EAS runs that check by itself before every store build (`eas-build-post-install`) and stops the build if Health code, a health permission text or an unused background mode is found | Before, the "Health out" change lived only on `release/play-v4`. A build from Master would have shipped Health again |
+| iOS background modes: only `location` (Family Circle). `audio` (store build) and `fetch` (all builds, added by expo-task-manager, unused) removed | Guideline 2.5.4 |
+| Real permission texts for "Always" location; the unused motion and temporary-accuracy permissions removed (they had generic "Allow $(PRODUCT_NAME) to …" texts) | Guideline 5.1.1(ii) |
+| Privacy policy and deletion page: Family Circle described (precise location also in the background, latest position, 30-day history, places, who sees it, deletion). The old sentence "the app does not use or store your location" removed. The in-app deletion text names Family Circle | Guideline 5.1.1(i): the live policy did not mention Family Circle |
+| Health and clinic parts of the policy can be left out with `LEGAL_HEALTH_SECTIONS=0` | Your request: nothing about Health |
+
+### Step 1. Server (before you press Submit)
+
+The live server already runs the Family Circle backend (places and history answer). Only the pages change; there is
+no database change. Copy `~/Downloads/parklane-backend-build14.patch` to the server, then:
+
+```bash
+cd /home/ems-server/EMS/repo/Park-Lane_Mobile_app
+git switch Master && git pull
+git apply ~/parklane-backend-build14.patch
+nano backend/.env        # add or change the 4 lines below
+./scripts/dev.sh server  # rebuilds and restarts the backend (about a minute)
+```
+
+```
+LEGAL_CONTACT_PHONE=+20 120 254 2095
+LEGAL_ADDRESS=Villa 17, Bayram El-Tunsi St., El Nargis 2, Fifth Settlement, New Cairo, Cairo, Egypt
+PRIVACY_POLICY_DATE=2026-12-07
+LEGAL_HEALTH_SECTIONS=0
+```
+
+`LEGAL_HEALTH_SECTIONS=0` only if no resident uses Health Passport or the clinic in the web app or a test build;
+a privacy policy must describe data the service still collects. Then check in a browser:
+`https://api-iot-2.ems-iot.com/support` (contact details, no "Draft"), `/privacy` (Family Circle section, no
+Health) and `/account/delete`.
+
+(Simpler alternative: merge `release/ios-build-14` into Master on GitHub, then on the server `git pull` and
+`./scripts/dev.sh server`; no patch file needed.)
+
+### Step 2. App Store Connect → Parklane → iOS App 1.0.0
+
+1. **Build:** remove build 13, add build **14** (it shows after Apple finishes processing, about 10–30 minutes after
+   upload). Encryption: answered by the app (`ITSAppUsesNonExemptEncryption = false`).
+2. **Description:** replace with the text below (adds Family Circle).
+3. **Keywords:** `home automation,compound,resident,visitor pass,maintenance,amenities,AC,lights,family,assistant,IoT` (99/100 bytes).
+4. **Support URL:** `https://api-iot-2.ems-iot.com/support` (after step 1).
+5. **App Privacy → Edit:** add **Location → Precise Location** (Linked to the user: Yes; Tracking: No; Purpose: App
+   Functionality). Keep **Health & Fitness unticked**. Keep the other types of §5. Family Circle's battery level and
+   speed fall under "Other Data Types", already ticked.
+6. **App Review Information:** sign-in = the reviewer account; notes = the text below with the brackets filled;
+   attach the screen recording (or put its link in the notes).
+7. **App Review → the 30 November message → Reply:** paste the same notes, so the answers are on the message Apple
+   wrote. Then **Add for Review → Submit**.
+
+### Screen recording Apple asked for (physical iPhone)
+
+Control Center → Screen Recording, on the iPhone, with build 14 from TestFlight. 2–4 minutes, one take:
+
+1. Open the app from the Home Screen (launch).
+2. Login → Create account: make a new account.
+3. Sign out, then sign in with that account.
+4. Home → Family Circle → Make Circle → turn on "Share my location with this Circle": show the app's explanation and
+   the iOS prompts ("Allow While Using App", then "Change to Always Allow"), then your dot on the map.
+5. Settings → Account & security → Delete account → confirm: you are signed out and the account is gone.
+
+Upload as an unlisted YouTube video or a Google Drive link that anyone can open.
+
+### Description (build 14)
+
+```
+Parklane Smart Living is the resident app for the Park Lane compound in the New Capital. It brings your apartment's smart devices, your building's services and your family together in one place.
+
+SMART HOME
+• See and control the connected devices in your apartment, such as lights and air conditioning.
+• Add new devices through your apartment's CUBE Gateway, or link your account with a supported device maker.
+• Share your home with the people who live with you: invite family members with a code or a QR code.
+
+BUILDING SERVICES
+• My Unit: your apartment details, bills and meter readings, as recorded by building management.
+• Visitor Access: create a pass with a QR code for your guests.
+• Deliveries: see the parcels the gate has logged for you.
+• Requests: ask for maintenance, housekeeping or help with moving, and follow the status of each request.
+• Community: see compound events and polls, reply to events, vote, and send feedback to management.
+• Amenities: book the compound's shared facilities.
+• Notifications: building updates in your in-app inbox.
+
+FAMILY CIRCLE
+• Make a private Circle for your family and invite them with a code.
+• Each person chooses to share their location; the others see them on the map with their battery, and where they have been over the last 30 days.
+• Save places such as Home or School and see when someone arrives or leaves.
+• Sharing works in the background only while you have it on, and you can turn it off at any time. Continued use of location in the background can reduce battery life.
+
+PARKLANE ASSISTANT
+• Ask questions and control your devices by chat or by voice.
+• Before your first conversation, the app explains what is sent to the assistant service and its AI providers. You can report any answer you find wrong or harmful.
+
+YOUR ACCOUNT
+• Sign in with the account building management gives you, or create one in the app.
+• Change your password or delete your account from Settings at any time.
+
+Parklane Smart Living is made for Park Lane residents. Smart home and building features need an account linked to an apartment, and adding devices needs compatible devices in your home.
+```
+
+### App Review notes (build 14; fill the brackets; 3,182 bytes before filling, limit 4,000)
+
+```
+Parklane Smart Living 1.0.0 (build 14). Answers to your questions of 30 November:
+
+1. SCREEN RECORDING
+Recorded on a physical iPhone: [VIDEO LINK]. It shows launching the app, creating an account, signing in, Family Circle with the location prompts, and deleting the account.
+
+2. PURPOSE AND AUDIENCE
+Parklane is the resident app of the Park Lane residential compound in the New Capital, Egypt. Engineering Management Systems (EMS) installs and runs the compound's smart-home system and this app. Residents use it to control their apartment's smart devices (lights, air conditioning), create visitor passes, send maintenance requests, book amenities, follow community events, share their location with their family (Family Circle) and talk to the Parklane Assistant.
+
+3. HOW TO ACCESS
+Demo account in an apartment prepared for App Review. Its devices are simulated, so no hardware is needed.
+Username: [REVIEWER EMAIL]
+Password: [REVIEWER PASSWORD]
+No one-time code, SMS step, or location or network restriction. Anyone can also create an account (Login > Create account); a new account has no apartment until building management or a family member adds it, so please use the demo account for the apartment features.
+What to try:
+- Home > Smart Home: switch a light; open the air conditioner and change the temperature.
+- Home tiles and Services: My Unit, Visitor Access, Maintenance, Community, Amenities, Deliveries.
+- Home > Family Circle: tap Make Circle, then turn on "Share my location with this Circle". The app first explains why, then iOS asks for location ("While Using", then "Always"). You see yourself on the map. Background location is used only while sharing is on, so the family can see where you are when the app is closed; turning sharing off stops it. Sharing also works with "While Using" only.
+- EMS AI tab: chat or voice with the assistant. A consent screen comes first. Every answer has a Report button.
+- Delete account: Settings > Account & security > Delete account. Please delete a new account you create, so the demo account stays available.
+
+4. EXTERNAL SERVICES
+- api-iot-2.ems-iot.com: the EMS backend (accounts, building services, smart home).
+- attal-voice-2.ems-iot.com: the EMS assistant service; its AI provider is OpenAI.
+- maps.ems-iot.com: the EMS map server (OpenStreetMap data) for Family Circle.
+- Device makers' clouds (for example Tuya, eWeLink, LG ThinQ), only when a resident links their own account.
+No third-party sign-in, ads, analytics, tracking or in-app purchases.
+
+5. REGIONAL DIFFERENCES
+None. The app works the same in every country. The building services belong to the Park Lane compound, and the map has street detail for Egypt.
+
+6. REGULATED INDUSTRY AND DOCUMENTS
+The app is not in a regulated industry and has no health, medical, financial, gambling or government features, so no licence or third-party document applies.
+
+HARDWARE
+Adding new devices (Settings > My Devices) needs physical EMS hardware (the CUBE Gateway or a Wi-Fi device in setup mode). Only that flow also asks for Local Network and Hotspot access.
+
+Support: https://api-iot-2.ems-iot.com/support
+Contact during review: [NAME], +20 120 254 2095, [EMAIL]
+```
+
+### Still open (only you can do these)
+
+| Item | Why it matters |
+|---|---|
+| Screen recording on a physical iPhone | Apple asked for it by name on 30 November; without it the answer is the same rejection |
+| Reviewer apartment has devices that respond (`demo:` line, §0) | The notes promise simulated devices; if Smart Home is empty, Apple rejects under 2.1 |
+| Server step 1 | `/support` is 404 and `/privacy` does not mention Family Circle until then |
+| Sign in once with the reviewer account on a phone | No forced password change or empty screens |
+
+---
+
 ## 0. Decisions and changes (27 November 2026, later)
 
 The owner chose: a `/support` page on the backend (1A); fix and build 13 (2A); copyright
