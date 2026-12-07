@@ -1312,6 +1312,46 @@ const MIGRATIONS: readonly string[] = [
       WHERE user_id = OLD.user_id AND place_id IN (SELECT id FROM circle_places WHERE circle_id = OLD.circle_id);
   END;
   `,
+  `
+  -- Family Circle location history (circles/history.ts): where a person stopped and the rides between, made from
+  -- the positions their phone reports. A Circle sees a member's history only from when they turned sharing on in
+  -- it, so that moment is kept per membership (ms; null while not sharing).
+  ALTER TABLE circle_members ADD COLUMN sharing_since INTEGER;
+  UPDATE circle_members SET sharing_since = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE sharing = 1;
+
+  -- One row per stop ('stay') or ride ('trip'). detail: sealed JSON, a stay's { lat, lng } or a trip's
+  -- { from, to, distanceM, maxSpeedMps, path }. ended_at is null while it is still going on.
+  CREATE TABLE location_history (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('stay', 'trip')),
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    detail TEXT NOT NULL
+  );
+  CREATE INDEX location_history_user ON location_history(user_id, started_at);
+
+  -- Where each person's history stands: staying somewhere or on the way, and since when (sealed JSON).
+  CREATE TABLE location_tracks (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    state TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  -- Like the latest position, history is kept only while the person shares somewhere.
+  CREATE TRIGGER location_history_end_on_leave AFTER DELETE ON circle_members
+    WHEN NOT EXISTS (SELECT 1 FROM circle_members WHERE user_id = OLD.user_id AND sharing = 1)
+  BEGIN
+    DELETE FROM location_history WHERE user_id = OLD.user_id;
+    DELETE FROM location_tracks WHERE user_id = OLD.user_id;
+  END;
+  CREATE TRIGGER location_history_end_on_unshare AFTER UPDATE OF sharing ON circle_members
+    WHEN NEW.sharing = 0 AND NOT EXISTS (SELECT 1 FROM circle_members WHERE user_id = OLD.user_id AND sharing = 1)
+  BEGIN
+    DELETE FROM location_history WHERE user_id = OLD.user_id;
+    DELETE FROM location_tracks WHERE user_id = OLD.user_id;
+  END;
+  `,
 ];
 
 let instance: DatabaseSync | null = null;

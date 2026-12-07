@@ -39,6 +39,7 @@ The app's UI is built from shared components in `frontend/src/components/`, each
 | `PageHeader` | Wordmark, back button, title and subtitle, menu button | `title`, `subtitle`, `onMenuPress`, `trailing`, `showBack` |
 | `ScreenHeader` | Home's header (menu, wordmark, avatar) | `initials`, `onMenuPress`, `onProfilePress` |
 | `BottomBar` | The tab bar on phones; `NAV_BAR_CLEARANCE` for scroll padding | `inset` |
+| `BottomSheet` | A sheet drawn up from the bottom over a full-screen view such as a map (Family Circle). Rests at set heights, is dragged by its handle and header, and its body scrolls. The keyboard draws it all the way up | `snapPoints` (heights in dp, smallest first), `index`, `onIndexChange`, `header`, `contentStyle`, `handleLabel`, `resetKey` (a new value scrolls the body to its top) |
 | `ResponsiveColumns` | One column on phones, two side by side when there is room | `gap`, `weights`, `align` |
 | `ResponsiveGrid` | A grid whose column count follows the width | `data`, `renderItem`, `minItemWidth`, `min/maxColumns`, `gap` |
 | `AppShell`, `SideNav`, `BrandLockup` | The side rail on wider screens, and the wordmark | — |

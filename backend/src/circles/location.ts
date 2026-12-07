@@ -3,8 +3,9 @@ import type { User } from '../ems/auth.ts';
 import { publishToUsers } from '../ems/broadcast.ts';
 import { seal, unseal } from '../ems/secrets.ts';
 import { ApiError } from '../errors.ts';
-import { sharesAnywhere, viewerIdsOf } from '../repositories/circles.ts';
+import { latestSharingSince, sharesAnywhere, viewerIdsOf } from '../repositories/circles.ts';
 import { findMemberLocation, type MemberLocationRow, updateMemberBattery, upsertMemberLocation } from '../repositories/memberLocations.ts';
+import { hereSinceOf, recordPoints } from './history.ts';
 import { liveUntilOf } from './live.ts';
 import { noteMovement } from './places.ts';
 
@@ -15,7 +16,8 @@ import { noteMovement } from './places.ts';
  * switch being turned off stops by itself.
  *
  * A point may carry the phone's speed; it is kept with the point and shown to the same people. A new point is also
- * checked against the saved places of the Circles where the person shares (places.ts).
+ * checked against the saved places of the Circles where the person shares (places.ts), and a report's points are
+ * worked into the person's history of stops and rides (history.ts).
  */
 
 export const MAX_POINTS = 200;
@@ -57,10 +59,13 @@ function batteryOf(input: unknown): BatteryInfo | null {
   return { level: Math.round(level * 100) / 100, charging };
 }
 
-/** A saved row as the people who may see it get it. */
-export function positionOf(userId: string, row: MemberLocationRow | null | undefined): MemberPosition {
+/**
+ * A saved row as the people who may see it get it. `hereSince` (ms) is since when the person has been around this
+ * spot, from their history; the caller has already held it back to when they began sharing with the viewer.
+ */
+export function positionOf(userId: string, row: MemberLocationRow | null | undefined, hereSince: number | null = null): MemberPosition {
   if (!row) {
-    return { userId, location: null, battery: null };
+    return { userId, location: null, battery: null, hereSince: null };
   }
   let location: LocationPoint | null = null;
   try {
@@ -70,7 +75,13 @@ export function positionOf(userId: string, row: MemberLocationRow | null | undef
     // A row sealed with another key (a restored database): show no position rather than fail the Circle.
   }
   const battery = row.batteryLevel === null || row.charging === null ? null : { level: row.batteryLevel, charging: row.charging };
-  return { userId, location, battery };
+  return { userId, location, battery, hereSince: location && hereSince !== null ? new Date(hereSince).toISOString() : null };
+}
+
+/** `hereSince` for a live update, which goes to every Circle where the person shares: never from before the newest of them. */
+function sharedHereSince(userId: string): number | null {
+  const since = hereSinceOf([userId]).get(userId);
+  return since === undefined ? null : Math.max(since, latestSharingSince(userId) ?? since);
 }
 
 /** POST /api/location/report. */
@@ -102,11 +113,17 @@ export function reportLocation(user: User, body: Record<string, unknown>, now = 
     });
     accepted = true;
     noteMovement(user, newest.point, now);
+    // Every point of the report, not only the newest: the ones between are the way taken.
+    recordPoints(
+      user.id,
+      points.filter((point) => Number.isFinite(point.atMs)).map((point) => point.point),
+      now,
+    );
   } else if (saved && battery) {
     updateMemberBattery(user.id, battery.level, battery.charging, now);
   } else {
     return { accepted: false, sharing: true, liveUntil: liveUntilOf(user.id, now) };
   }
-  publishToUsers(viewerIdsOf(user.id), { type: 'location.updated', member: positionOf(user.id, findMemberLocation(user.id)) });
+  publishToUsers(viewerIdsOf(user.id), { type: 'location.updated', member: positionOf(user.id, findMemberLocation(user.id), sharedHereSince(user.id)) });
   return { accepted, sharing: true, liveUntil: liveUntilOf(user.id, now) };
 }

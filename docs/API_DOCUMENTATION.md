@@ -452,6 +452,21 @@ they join); a member's `location` and `battery` are filled only in Circles where
 | `POST /api/location/watch` | `{ circleId }` | `LiveWatch`: `{ liveUntil, members }`. The Circle's map is open: its sharing members (not the watcher) go live for 60 seconds; the app repeats it every ~30 s and stops after 10 minutes. A phone not yet live gets the realtime event `location.live` (`{ until }`) at once; every live phone sees `liveUntil` in its report answers. 404 for someone not in the Circle. Kept in memory. 10 a minute |
 | `POST /api/location/token` | — | `LocationToken`: `{ token, expiresAt }`, a token that can only call `/api/location/report`, for the phone's background task. It lasts as long as the session and ends with it |
 
+| `GET /api/circles/:id/members/:userId/history?from=&to=` | — | `LocationHistory`: `{ entries: HistoryEntry[], keptDays }`, newest first, at most 500. `from` and `to` are times in ms (default: the last 24 hours; 400 `bad_request` for a bad one). An entry is a stop, `{ kind: 'stay', id, lat, lng, arrivedAt, leftAt }`, or a ride, `{ kind: 'trip', id, startedAt, endedAt, from, to, distanceM, maxSpeedMps, path: [lat, lng][] }`; `leftAt` / `endedAt` / `to` are null while it goes on. My own id gives all of mine; another member's gives only what happened since they turned sharing on in this Circle, and `[]` when they do not share there. 404 for someone not in the Circle. 60 a minute |
+| `DELETE /api/location/history` | — | `{ deleted: true }`: my own history, in every Circle |
+
+A member (in `GET /api/circles` and in `location.updated`) also carries `hereSince`: since when they have been
+where they are (ISO time), or null without a position. In a Circle it is never earlier than the moment they turned
+sharing on there.
+
+Location history (`backend/src/circles/history.ts`) is made from the accepted points of each report. A person is
+at a stop or on a ride. A ride ends where the person then stayed 10 minutes within 150 m, at the moment they got
+there; a stop ends with the first point more than 250 m away. Points rougher than 150 m are skipped, rides under
+300 m are dropped, and a ride's way keeps a point about every 40 m (at most 400). Entries are sealed at rest, kept
+30 days (`keptDays`), saved only while the person shares in at least one Circle and deleted when they share
+nowhere. A still phone sends nothing, so reading applies "still there now" without saving it: the newest entry may
+have the id `now`.
+
 Positions are sealed at rest (`seal()`). Codes follow the unit invites' rules (any case, keyed hash, an owner's open
 invites end when they stop being an owner). Realtime: `location.updated` (`{ member: MemberPosition }`) goes to
 everyone in a Circle where the reporter shares; `circle.updated` (`{ circleId }`) to a Circle's members (and to a
@@ -496,7 +511,7 @@ A phone's gateway token lives as long as the app session that asked for its pass
 | `accounts` | — | linked accounts changed; re-read `GET /api/accounts` |
 | `location.updated` | `{ member: MemberPosition }` | someone who shares with the resident in a Family Circle reported a position or battery |
 | `location.live` | `{ until }` | someone opened a Family Circle map with the resident on it: send fast updates until `until` (ms) |
-| `circle.updated` | `{ circleId }` | a Family Circle's members, sharing, name or invites changed; re-read `GET /api/circles` |
+| `circle.updated` | `{ circleId }` | a Family Circle's members, sharing, name, invites or places changed; re-read `GET /api/circles` |
 
 The server pings every 25 seconds. Client frames are capped at 4 KB.
 

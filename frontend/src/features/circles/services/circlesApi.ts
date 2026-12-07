@@ -4,6 +4,7 @@ import type {
   CircleInvite,
   CircleInvitePreview,
   LiveWatch,
+  LocationHistory,
   LocationReport,
   LocationReportResult,
   LocationToken,
@@ -56,6 +57,16 @@ export const addPlace = (id: string, place: NewCirclePlace) => call<Circle>(`${c
 
 /** Whoever saved the place, or an owner. Answers the Circle without it. */
 export const removePlace = (id: string, placeId: string) => call<Circle>(`${circlePath(id)}/places/${encodeURIComponent(placeId)}`, { method: 'DELETE' });
+
+/**
+ * Where a member who shares in the Circle has been between two times (ms): stops and the rides between, newest
+ * first. A person sees all of their own; of others, what happened since they turned sharing on in this Circle.
+ */
+export const memberHistory = (id: string, userId: string, fromMs: number, toMs: number) =>
+  call<LocationHistory>(`${circlePath(id)}/members/${encodeURIComponent(userId)}/history?from=${Math.round(fromMs)}&to=${Math.round(toMs)}`, { retry: true });
+
+/** Forgets my own history. It starts again with my next position. */
+export const forgetHistory = () => call<{ deleted: true }>('/api/location/history', { method: 'DELETE' });
 
 /** The Circle's map is open: its sharing members send fast updates for the next minute. Repeat every ~30 s. */
 export const watchCircle = (circleId: string) => call<LiveWatch>('/api/location/watch', { method: 'POST', body: { circleId } });

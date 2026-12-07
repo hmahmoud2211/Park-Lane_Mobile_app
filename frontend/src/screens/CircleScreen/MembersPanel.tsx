@@ -8,7 +8,7 @@ import { Notice } from '../../components/feedback/Notice';
 import { NeonPanel } from '../../components/ui/NeonPanel';
 import { PanelHeading } from '../../components/ui/PanelHeading';
 import { StatusChip } from '../../components/ui/StatusChip';
-import { batteryLabel, batteryTone, lastSeenLabel, memberState, placeAt, speedLabel } from '../../features/circles/services/circleRules';
+import { batteryLabel, batteryTone, hereForLabel, lastSeenLabel, memberState, placeAt, speedLabel } from '../../features/circles/services/circleRules';
 import type { Circle, CircleMember } from '../../features/circles/types';
 import { EmsError } from '../../features/ems/services/emsHttp';
 import { useAppTheme } from '../../hooks/useAppTheme';
@@ -20,6 +20,8 @@ interface MembersPanelProps {
   circle: Circle;
   /** Owners remove someone; with the person's own id, they leave. */
   removeMember: (circleId: string, userId: string) => Promise<unknown>;
+  /** Opens one person: where they are now and where they have been. Left out where there is no map to show it on. */
+  onOpen?: (member: CircleMember) => void;
   styles: ReturnType<typeof createStyles>;
 }
 
@@ -30,7 +32,7 @@ const WORDING_REFRESH_MS = 30_000;
  * Who is in the Circle: when each sharing member was last seen, their battery, the saved place they are in and how
  * fast they are going while they move. Owners remove people; anyone leaves.
  */
-export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps) {
+export function MembersPanel({ circle, removeMember, onOpen, styles }: MembersPanelProps) {
   const theme = useAppTheme();
   const now = useNow(WORDING_REFRESH_MS);
   const places = circle.places ?? [];
@@ -67,6 +69,9 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
     const removable = circle.role === 'owner' && !member.you;
     const place = member.location ? placeAt(member.location, places) : null;
     const speed = member.location ? speedLabel(member.location, now) : null;
+    const hereFor = speed ? null : hereForLabel(member.hereSince, now);
+    // Their history is there to see while they share (their own always is).
+    const openable = onOpen && (member.sharing || member.you);
     return (
       <GlassSurface
         key={member.userId}
@@ -86,10 +91,11 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
           {member.you ? <StatusChip label={copy.you} tone="teal" icon="person-outline" /> : null}
           {member.role === 'owner' ? <StatusChip label={copy.owner} tone="slate" icon="key-outline" /> : null}
         </View>
-        {member.battery || place || speed ? (
+        {member.battery || place || speed || hereFor ? (
           <View style={styles.row}>
             {place ? <StatusChip label={copy.atPlace(place.name)} tone="violet" icon="location-outline" /> : null}
             {speed ? <StatusChip label={speed} tone="indigo" icon="speedometer-outline" /> : null}
+            {hereFor ? <StatusChip label={copy.hereFor(hereFor)} tone="slate" icon="time-outline" /> : null}
             {member.battery ? (
               <StatusChip
                 label={batteryLabel(member.battery)}
@@ -97,6 +103,18 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
                 icon={member.battery.charging ? 'battery-charging-outline' : 'battery-half-outline'}
               />
             ) : null}
+          </View>
+        ) : null}
+        {openable ? (
+          <View style={styles.row}>
+            <AppButton
+              title={member.you ? copy.openMe : copy.openMember}
+              variant="secondary"
+              height={SMALL_BUTTON_HEIGHT}
+              onPress={() => onOpen(member)}
+              accessibilityLabel={member.you ? copy.openMe : copy.openMemberLabel(member.name)}
+              style={styles.action}
+            />
           </View>
         ) : null}
         {removable && confirming === member.userId ? (
