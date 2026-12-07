@@ -59,8 +59,8 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "check:parking": "npx --yes tsx src/features/parking/services/run-checks.ts",
@@ -75,6 +75,8 @@
     "check:password": "npx --yes tsx src/features/ems/services/passwordChange.checks.ts",
     "check:home": "npx --yes tsx src/features/home/services/deviceControls.checks.ts",
     "check:ai-reports": "npx --yes tsx src/features/aiReports/services/aiReports.checks.ts",
+    "check:store": "node scripts/check-store-build.mjs",
+    "eas-build-post-install": "node scripts/check-store-build.mjs",
     "build": "expo export --platform web",
     "serve": "npx serve dist --single",
     "postinstall": "patch-package"

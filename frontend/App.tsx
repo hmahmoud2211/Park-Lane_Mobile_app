@@ -6,6 +6,7 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import type { PropsWithChildren } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -13,7 +14,6 @@ import { AppProvider } from './src/context/AppContext';
 import { CirclesProvider } from './src/features/circles/context/CirclesProvider';
 import { EmsProvider } from './src/features/ems/context/EmsContext';
 import { GatewayProvider } from './src/features/gateway/context/GatewayContext';
-import { HealthProvider } from './src/features/health/context/HealthContext';
 import { ParkingProvider } from './src/features/parking/context/ParkingContext';
 import { ThemeProvider } from './src/context/ThemeContext';
 import { AppNavigator } from './src/navigation/AppNavigator';
@@ -23,6 +23,21 @@ import { installWebZoomLock } from './src/utils/webZoomLock';
 
 installWebFormStyles();
 installWebZoomLock();
+
+/** The store build's stand-in while Health Passport is left out (see below). */
+function WithoutHealth({ children }: PropsWithChildren) {
+  return <>{children}</>;
+}
+
+/**
+ * Health Passport's provider: a require behind a check written out in full, like AppNavigator's health screens, so
+ * the store build leaves Health out of the bundle while Google Play's organization account is pending (flags.health).
+ */
+const HealthProvider =
+  process.env.EXPO_PUBLIC_STORE_MODE === '1'
+    ? WithoutHealth
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require('./src/features/health/context/HealthContext') as typeof import('./src/features/health/context/HealthContext')).HealthProvider;
 
 
 export default function App() {

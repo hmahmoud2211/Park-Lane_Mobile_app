@@ -62,17 +62,29 @@ export const config = {
   dataDir,
 
   /**
-   * Who runs the service, as the public privacy policy (/privacy) and account deletion page
-   * (/account/delete) name them. Until the operator and contact are set, /privacy shows a
-   * visible "draft" notice: the store listings must not point at it before then.
+   * Who runs the service, as the public privacy policy (/privacy), account deletion page
+   * (/account/delete) and support page (/support) name them. Until the operator and contact are
+   * set, /privacy and /support show a visible "draft" notice: the store listings must not point
+   * at them before then.
    */
   legal: {
     /** The legal entity responsible for the app and its data, e.g. a company's registered name. */
     operatorName: (env.LEGAL_OPERATOR_NAME ?? '').trim(),
-    /** Where residents send privacy questions and deletion requests. */
+    /** Where residents send privacy questions and deletion requests, and write for help. */
     contactEmail: (env.LEGAL_CONTACT_EMAIL ?? '').trim(),
+    /** A support phone number for /support, in international form, e.g. +20 120 000 0000. Empty: not shown. */
+    contactPhone: (env.LEGAL_CONTACT_PHONE ?? '').trim(),
+    /** The operator's postal address for /support (Apple asks the support page for real contact details). Empty: not shown. */
+    postalAddress: (env.LEGAL_ADDRESS ?? '').trim(),
     /** The date the policy text was last changed, shown on the page (YYYY-MM-DD). */
     policyDate: (env.PRIVACY_POLICY_DATE ?? '').trim(),
+    /**
+     * Whether /privacy and /account/delete describe Health Passport and the clinic (the parts marked
+     * <!--health--> in their HTML). On unless LEGAL_HEALTH_SECTIONS is 0, false or off. Turn it off only
+     * while no app anyone uses offers them: the store builds leave them out until the organization
+     * developer account exists, and a policy must still describe data the service collects.
+     */
+    healthSections: !['0', 'false', 'off'].includes((env.LEGAL_HEALTH_SECTIONS ?? '').trim().toLowerCase()),
   },
 
   /**

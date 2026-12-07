@@ -8,6 +8,7 @@ import { InnerScreenFrame } from '../../components/layout/InnerScreenFrame';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { LinkCard } from '../../components/ui/LinkCard';
 import { NeonPanel } from '../../components/ui/NeonPanel';
+import { flags } from '../../config/flags';
 import { legal } from '../../config/legal';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import type { RootStackScreenProps } from '../../types/navigation.types';
@@ -66,7 +67,8 @@ export function HelpSupportScreen() {
         icon={{ set: 'ionicons', name: 'person-circle-outline' }}
         onPress={() => navigation.navigate('AccountSecurity')}
       />
-      {panel(copy.healthHeading, copy.healthBody)}
+      {/* Only in builds with Health Passport and the clinic (flags.health). */}
+      {flags.health ? panel(copy.healthHeading, copy.healthBody) : null}
       {panel(copy.creditsHeading, copy.creditsBody)}
     </InnerScreenFrame>
   );

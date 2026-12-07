@@ -1,4 +1,5 @@
 import type { NotificationKind } from '../../../../shared/contracts/notifications';
+import { flags } from '../../config/flags';
 
 /** Copy for Notifications (no Figma reference; set like Settings and its panels). */
 export const notificationsCopy = {
@@ -29,6 +30,9 @@ export const kindLabels: Record<NotificationKind, string> = {
   circles: 'Family Circle: arriving and leaving places',
   account: 'Your account',
 };
+
+/** The kinds the settings list offers: Parking only in builds that have it (flags.parking). */
+export const shownKinds = (Object.keys(kindLabels) as NotificationKind[]).filter((kind) => flags.parking || kind !== 'parking');
 
 /** "Just now", "5 min ago", "3 h ago", or the date. */
 export function timeAgo(iso: string, nowMs = Date.now()): string {

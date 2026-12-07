@@ -20,11 +20,13 @@ Park-Lane_Mobile_app/
 ├── frontend/                       the app (run every app command from here)
 │   ├── App.tsx, index.ts           entry: providers, fonts, navigator
 │   ├── app.json, eas.json          Expo config and EAS build profiles
+│   ├── app.config.js               app.json plus what it cannot say (store-build iOS texts, background modes, Android uses-feature)
 │   ├── vercel.json                 the web build's hosting (Vercel root directory: frontend)
 │   ├── package.json + lock         npm 10 lockfile (EAS runs npm ci with npm 10)
 │   ├── patches/                    patch-package fixes applied on install
 │   ├── assets/                     icons, splash, the Figma screen exports (assets/Screens)
 │   ├── scripts/visual-regression.mjs
+│   ├── scripts/check-store-build.mjs  fails a store build that would ship Health/clinic or iOS settings App Review rejects (npm run check:store; runs on EAS by itself)
 │   ├── .env.example                the EXPO_PUBLIC_* settings
 │   └── src/
 │       ├── components/             UI every screen may use (no business logic)

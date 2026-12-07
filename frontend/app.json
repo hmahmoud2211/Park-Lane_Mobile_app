@@ -16,7 +16,8 @@
         },
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.emsiot.parklane",
       "privacyManifests": {
@@ -128,6 +129,9 @@
         {
           "locationWhenInUsePermission": "Parklane shares your location with the people in your Family Circle when you turn sharing on, and reads the name of the Wi-Fi network you are on to check that you joined a device’s setup network.",
           "locationAlwaysAndWhenInUsePermission": "Parklane shares your location with the people in your Family Circle, also while the app is closed, only when you turn sharing on. You can turn it off at any time.",
+          "locationAlwaysPermission": "Parklane shares your location with the people in your Family Circle, also while the app is closed, only when you turn sharing on. You can turn it off at any time.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true

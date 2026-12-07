@@ -95,7 +95,8 @@ const allServices: readonly ServiceItem[] = [
   {
     id: 'support',
     title: 'Help & Support',
-    description: 'Get assistance, contact management\nor explore FAQs.',
+    // The store build has no FAQ page (flags.sampleContent).
+    description: flags.sampleContent ? 'Get assistance, contact management\nor explore FAQs.' : 'Get assistance and\ncontact us.',
     icon: 'serviceSupport',
     iconSet: 'material',
     iconName: 'headset',
@@ -107,4 +108,7 @@ const allServices: readonly ServiceItem[] = [
  * The rows on screen. A row with no screen yet opens the "coming soon" placeholder, which the
  * store build leaves out (flags.sampleContent): there, only services that really work are listed.
  */
-export const services: readonly ServiceItem[] = flags.sampleContent ? allServices : allServices.filter((item) => item.route);
+export const services: readonly ServiceItem[] = (flags.sampleContent ? allServices : allServices.filter((item) => item.route)).filter(
+  // Health Passport and the clinic wait for Google Play's organization account in the store build (flags.health).
+  (item) => flags.health || (item.route !== 'Clinic' && item.route !== 'HealthPassport'),
+);

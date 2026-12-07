@@ -15,7 +15,7 @@ Expo or React Native API, read the SDK 58 docs (`https://docs.expo.dev/versions/
 | `screens/<Name>Screen/` | one folder per route | call `fetch`, import another screen, hold hooks or services |
 | `features/<domain>/` | everything one domain needs: `services/`, `hooks/`, `context/`, `components/`, `types.ts` | have other folders or root files |
 | `components/<group>/` | UI any screen may use; group is `common`, `ui`, `layout`, `feedback` or `forms` | import `features/` or `screens/`; hold business logic |
-| `navigation/` | `AppNavigator.tsx` (routes, web addresses), `sampleScreens.tsx`, `parkingScreens.tsx`, `navTabs` | — |
+| `navigation/` | `AppNavigator.tsx` (routes, web addresses), `sampleScreens.tsx`, `parkingScreens.tsx`, `healthScreens.tsx`, `navTabs` | — |
 | `config/` | every setting; `env.ts` is the only reader of `process.env` | — |
 | `lib/` | infrastructure: `http/` (`timedFetch`, `timedUpload`), `realtime/` (`ReconnectingSocket`), storage | import features, screens, components or navigation |
 | `theme/` | every design token | — |

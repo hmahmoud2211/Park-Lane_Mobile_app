@@ -1,4 +1,4 @@
-/* The public pages (/privacy, /account/delete): readable on a phone, light and dark. */
+/* The public pages (/privacy, /account/delete, /support): readable on a phone, light and dark. */
 :root { color-scheme: light dark; --bg: #ffffff; --text: #14213d; --muted: #4a5875; --accent: #2f5bd8; --line: #d6dcea; --warn-bg: #fff4d6; --warn-text: #5c4300; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #071b44; --text: #eef2ff; --muted: #b5c0dd; --accent: #8fb0ff; --line: #22386b; --warn-bg: #4a3a0a; --warn-text: #ffe7a3; }

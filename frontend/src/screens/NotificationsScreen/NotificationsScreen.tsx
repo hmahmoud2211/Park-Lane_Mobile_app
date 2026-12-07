@@ -2,7 +2,6 @@ import { useNavigation } from '@react-navigation/native';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 
-import type { NotificationKind } from '../../../../shared/contracts/notifications';
 import { AppText } from '../../components/common/AppText';
 import { ToggleSwitch } from '../../components/common/ToggleSwitch';
 import { ErrorNotice } from '../../components/feedback/ErrorNotice';
@@ -15,7 +14,7 @@ import { ParkingButton } from '../../components/ui/ParkingButton';
 import { useNotifications } from '../../features/notifications/hooks/useNotifications';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import type { RootStackScreenProps } from '../../types/navigation.types';
-import { kindLabels, notificationsCopy as copy, timeAgo } from './NotificationsScreen.data';
+import { kindLabels, notificationsCopy as copy, shownKinds, timeAgo } from './NotificationsScreen.data';
 import { createStyles } from './NotificationsScreen.styles';
 
 /** The resident's inbox (every feature reports here) and which kinds they want to hear about. */
@@ -93,7 +92,7 @@ export function NotificationsScreen() {
             <AppText variant="bodySmall" color={theme.colors.textSecondary}>
               {copy.settingsHint}
             </AppText>
-            {(Object.keys(kindLabels) as NotificationKind[]).map((kind) => (
+            {shownKinds.map((kind) => (
               <View key={kind} style={styles.prefRow}>
                 <AppText variant="bodySmall" style={styles.prefLabel}>
                   {kindLabels[kind]}
