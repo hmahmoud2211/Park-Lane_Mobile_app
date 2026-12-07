@@ -38,7 +38,6 @@ import { useEms } from '../../features/ems/hooks/useEms';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useLayoutSize } from '../../hooks/useLayoutSize';
 import { useNow } from '../../hooks/useNow';
-import { useScreenLayout } from '../../hooks/useScreenLayout';
 import type { RootStackScreenProps } from '../../types/navigation.types';
 import { circleCopy as copy } from './CircleScreen.data';
 import {
@@ -73,15 +72,14 @@ type PanelName = 'places' | 'sharing' | 'people';
  * (stops and the rides between them), and your own sharing switch. Without a Circle, make one or join with a code.
  * Owners invite anyone with the app, also people outside the compound. Positions arrive live.
  *
- * On a phone with the map in the build (MapLibre, every iPhone and Android build) the map fills the screen and
- * everything else is in a sheet drawn up over it. Wider screens keep the scrolling page with the map in a panel;
- * the web app and Expo Go show that page without a map.
+ * With the map in the build (MapLibre, every iPhone and Android build) and someone on it, the map fills the screen,
+ * on phones and tablets alike, and everything else is in a sheet drawn up over it. Until someone is on the map, and
+ * in the web app and Expo Go (no map), the Circle is a scrolling page.
  */
 export function CircleScreen() {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigation = useNavigation<RootStackScreenProps<'Circle'>['navigation']>();
-  const screenLayout = useScreenLayout();
   const safe = useSafeAreaInsets();
   const { ref: frameRef, size: frameSize, onLayout: onFrameLayout } = useLayoutSize();
   const now = useNow(WORDING_REFRESH_MS);
@@ -96,8 +94,6 @@ export function CircleScreen() {
   const [adding, setAdding] = useState(false);
   // A place being added to the Circle on screen: the Places panel fills it in and the map shows it.
   const [placeDraft, setPlaceDraft] = useState<PlaceDraft | null>(null);
-  // A finger is on the map: the page holds still, so dragging the map does not scroll it too.
-  const [mapTouched, setMapTouched] = useState(false);
   // The person opened from the list or by their pin, the day of their history on screen, and the stop or ride of
   // it shown on the map.
   const [openedId, setOpenedId] = useState<string | null>(null);
@@ -121,9 +117,8 @@ export function CircleScreen() {
   const someoneShares = selected?.members.some((member) => member.sharing && !member.you) ?? false;
   const live = useLiveWatch(someoneShares && selected ? selected.id : null, inFront);
 
+  /** The map fills the screen, under a sheet, on phones and tablets alike. Without it the Circle is a scrolling page. */
   const mapShown = signedIn && circleMapAvailable && located.length > 0;
-  /** Phones: the map fills the screen, under a sheet. Wider screens keep the page, with the map in a panel. */
-  const mapLayout = mapShown && !screenLayout.isWide;
   // One person's history needs the map to be shown on.
   const opened = (mapShown ? selected?.members.find((member) => member.userId === openedId) : null) ?? null;
   const history = useMemberHistory(opened && selected ? selected.id : null, opened?.userId ?? null, daysAgo);
@@ -294,7 +289,7 @@ export function CircleScreen() {
     live.state === 'live' ? (
       <View style={styles.itemRow}>
         {/* In the sheet the chip is in its header, always in view. */}
-        {mapLayout ? null : <StatusChip label={copy.liveChip} tone="red" icon="radio-outline" glow />}
+        {mapShown ? null : <StatusChip label={copy.liveChip} tone="red" icon="radio-outline" glow />}
         <AppText variant="tileCaption" color={theme.colors.textSupport} style={styles.text}>
           {copy.liveNote}
         </AppText>
@@ -342,10 +337,10 @@ export function CircleScreen() {
     };
     // In the sheet: people first, as that is what the map shows; a place being made comes to the top, where its
     // form is in view; and the sharing switch comes first for someone who has not turned it on yet.
-    // On the page: places belong with the map, right under it when there is one, after the people when there is not.
-    const order: (PanelName | null)[] = mapLayout
+    // On the page (no map): the sharing switch, the people, then places.
+    const order: (PanelName | null)[] = mapShown
       ? [placeDraft ? 'places' : null, mine?.sharing ? null : 'sharing', 'people', placeDraft ? null : 'places', mine?.sharing ? 'sharing' : null]
-      : [mapShown ? 'places' : null, 'sharing', 'people', mapShown ? null : 'places'];
+      : ['sharing', 'people', 'places'];
     return (
       <>
         {all.length > 1 ? (
@@ -383,38 +378,11 @@ export function CircleScreen() {
     );
   };
 
-  /** The page: the map in a panel (when there is one), then the opened person or the Circle's panels. */
+  /** The page, shown while there is no map: nobody on it yet, or a build without one (the web, Expo Go). */
   const renderCircle = (circle: Circle, all: readonly Circle[]) => (
     <>
-      {mapShown ? (
-        <NeonPanel style={styles.mapPanel}>
-          {/* A new key per Circle opens the map on that Circle's people. */}
-          <CircleMap
-            key={circle.id}
-            members={located}
-            places={places}
-            draft={draftArea}
-            highlight={highlight}
-            focus={focus}
-            onPickSpot={opened ? undefined : pickSpot}
-            onMemberPress={(userId) => {
-              const member = circle.members.find((item) => item.userId === userId);
-              if (member) openMember(member);
-            }}
-            onTouchingChange={setMapTouched}
-            style={styles.map}
-          />
-        </NeonPanel>
-      ) : null}
       {located.length === 0 ? <Notice tone="info">{copy.mapEmpty}</Notice> : null}
-      {opened ? (
-        <>
-          <View style={styles.itemRow}>{renderMemberHeading(opened)}</View>
-          {renderMember(opened)}
-        </>
-      ) : (
-        renderPanels(circle, all)
-      )}
+      {renderPanels(circle, all)}
     </>
   );
 
@@ -447,7 +415,7 @@ export function CircleScreen() {
     }
   };
 
-  if (mapLayout && selected && list) {
+  if (mapShown && selected && list) {
     const sharingCount = selected.members.filter((member) => member.sharing).length;
     return (
       <View ref={frameRef} onLayout={onFrameLayout} style={styles.screen}>
@@ -515,7 +483,7 @@ export function CircleScreen() {
   }
 
   return (
-    <InnerScreenFrame contentStyle={styles.content} scrollEnabled={!mapTouched}>
+    <InnerScreenFrame contentStyle={styles.content}>
       <PageHeader title={copy.title} subtitle={copy.subtitle} style={styles.header} />
       {message ? <Notice tone="success">{message}</Notice> : null}
       {renderBody()}
