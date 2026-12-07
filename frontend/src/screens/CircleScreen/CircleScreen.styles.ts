@@ -13,8 +13,6 @@ const CARD_GAP = layout.innerScreen.cardGap;
 const PANEL_INSET = layout.innerScreen.panelInset;
 const ROW_GAP = 12;
 const ITEM_PADDING = 12;
-/** Tall enough to see a neighbourhood with a few pins, short enough to leave the list in view. */
-const MAP_HEIGHT = 300;
 /** The code field: tall enough to read and tap easily. */
 export const FIELD_HEIGHT = 56;
 export const BUTTON_HEIGHT = layout.innerScreen.buttonHeight;
@@ -22,8 +20,9 @@ export const BUTTON_HEIGHT = layout.innerScreen.buttonHeight;
 export const SMALL_BUTTON_HEIGHT = 44;
 
 /*
- * The map layout (phones with the map in the build): the map fills the screen, a bar with the back ring floats at
- * the top, and everything else is in a sheet drawn up from the bottom. No Figma reference either.
+ * The map layout (any build with the map, phones and tablets): the map fills the screen, a bar with the back ring
+ * floats at the top, and everything else is in a sheet drawn up from the bottom, no wider than a phone. No Figma
+ * reference either.
  */
 /** The floating bar: a 44dp row, 8dp under the status bar. */
 export const TOP_BAR_HEIGHT = 44;
@@ -58,15 +57,6 @@ export function createStyles(theme: AppTheme) {
     panel: {
       padding: PANEL_INSET,
       gap: ROW_GAP,
-    },
-    mapPanel: {
-      padding: 0,
-      overflow: 'hidden',
-      borderRadius: theme.borderRadius.md,
-    },
-    map: {
-      height: MAP_HEIGHT,
-      width: '100%',
     },
     item: {
       padding: ITEM_PADDING,

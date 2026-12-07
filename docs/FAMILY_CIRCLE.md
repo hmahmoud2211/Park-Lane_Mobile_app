@@ -25,7 +25,7 @@ update **after** the first Play Store release, because background location start
 | 12 | **Speed** (7 December 2026): someone on the move shows "42 km/h" under their pin and in the people list | backend + app |
 | 13 | **Saved places and alerts** (7 December 2026): a Circle saves places like Home and School. Everyone is told when someone who shares arrives or leaves. See [Places and alerts](#places-and-alerts) | backend + app |
 | 14 | **Map touch fix** (7 December 2026): dragging the map up or down moves the map, and the page behind holds still | app |
-| 15 | **Full-screen map with a sheet** (7 December 2026): on a phone the map fills the screen and everything else is in a sheet drawn up from the bottom, in the app's own colours. See [The map and its sheet](#the-map-and-its-sheet) | app |
+| 15 | **Full-screen map with a sheet** (7 December 2026): the map fills the screen, on phones and tablets, and everything else is in a sheet drawn up from the bottom, in the app's own colours. See [The map and its sheet](#the-map-and-its-sheet) | app |
 | 16 | **"Here for 2 h 51 min"** (7 December 2026): someone who has stopped shows how long they have been there, under their pin and in the list | backend + app |
 | 17 | **Location history** (7 December 2026): each person's stops and the rides between them, by day, for 30 days. A ride ends where the person then stayed for 10 minutes. See [Location history](#location-history) | backend + app |
 
@@ -340,7 +340,7 @@ handoff with the server's addresses and rules is
 | Pins | `MemberPin`: initials in a ring (the Glass gradient; your own is cyan), a battery mark in the list's chip colours, the name, and under it "At School · 42 km/h · Just now" (each part only when it applies) |
 | 3D buildings | The map opens leaning back 45° (`pitch` in `src/config/maps.ts`; `0` gives the flat map back) and buildings stand up from zoom 14 (`buildings_3d` in `mapStyle.ts`). Few buildings in Egypt have a height in OpenStreetMap, so the rest stand 7 m (`UNMEASURED_HEIGHT_M`) |
 | Saved places | A violet round area per place with its name above the centre (`PlaceTag`); a place being made is a dashed amber circle. Press and hold the map to choose the spot |
-| Touch | One finger pans, two zoom, turn and tilt. The compass shows once the map is turned. The page behind holds still while a finger is on the map (`dragPan` set, and `onTouchingChange` turns the page's scrolling off) |
+| Touch | One finger pans, two zoom, turn and tilt. The compass shows once the map is turned. `dragPan` is set so that Android leaves a drag to the map. The map is no longer inside a scrolling page (see below); `onTouchingChange` stays for a map that is |
 | Accuracy halo | A faint cyan disc `accuracyM` metres around each pin, moving with it |
 | Opening view | Several people: fitted as a box with room for the pins. One spot: street level on it. Worked out once, so moving pins don't move the map |
 | Zoom | To 18. The server's tiles stop at 15 and MapLibre stretches them |
@@ -352,7 +352,7 @@ offline packs without asking: one pack is thousands of requests to the map serve
 
 ### The map and its sheet
 
-Since 7 December 2026, on a phone (narrower than 768dp) with the map in the build and at least one person on it,
+Since 7 December 2026, in any build with the map and with at least one person on it, phones and tablets alike,
 the map fills the whole screen and the rest of the screen is a sheet over it (`BottomSheet`), in the app's own navy
 and type. Nothing in the theme changed; four colour tokens were added (`sheetFill`, `sheetHandle`, `circleTrail`,
 `circleTrailEdge`).
@@ -367,8 +367,12 @@ and type. Nothing in the theme changed; four colour tokens were added (`sheetFil
 | The map under it | People and rides are fitted into the part the top bar and the sheet (up to its half height) leave free (`insets`). The credit button and the compass sit under the top bar |
 | Keyboard | Opening it draws the sheet all the way up, so the field stays in view |
 
-Everywhere else the scrolling page stays: tablets and wider (the map in a panel, and an opened person in place of
-the panels), a Circle with nobody on the map yet, Expo Go and the web (no map, and no history panel).
+On a tablet the layout is the same: the sheet is as wide as a phone and sits in the middle of the bottom edge,
+and the side rail is not shown (the back ring leaves the screen). The first version kept tablets on the scrolling
+page with the map in a panel; that was changed the same day, after it was seen on a Galaxy Tab S7+.
+
+The scrolling page stays only where there is no map: a Circle with nobody on the map yet, Expo Go and the web
+(no history panel there).
 
 Not built yet: member photos (needs the API first), the compound's outline, and a web map (needs MapLibre GL JS and the server to allow the web app's address; in a
 browser test of this style with MapLibre GL JS 5, Arabic labels came out unjoined and left to right, so a web map
@@ -445,7 +449,7 @@ Added on 7 December 2026 (seen only in a desktop browser preview of the style, n
 - **A stop has no address.** It reads "At School" inside a saved place and "Stopped" anywhere else.
 - **History starts when this backend goes on the server.** Nothing from before is filled in.
 - **The history panel needs the map**, so the web app and Expo Go do not show it.
-- **The map layout has no bottom bar.** The back ring leaves the screen.
+- **The map layout has no bottom bar and, on tablets, no side rail.** The back ring leaves the screen.
 
 - **Arriving and leaving alerts do not buzz a closed phone.** They wait in Notifications until the app is opened.
   Push notifications (Phase 2) would fix this.
