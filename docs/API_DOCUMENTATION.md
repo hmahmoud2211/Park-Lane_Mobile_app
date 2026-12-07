@@ -88,6 +88,7 @@ answers 403 `password_change_required`.
 | `GET`, `PUT /api/notifications/prefs` | signed in | `NotificationPrefs`; PUT `{ <kind>: boolean }`. A kind turned off is neither stored nor sent |
 
 Realtime: `notification.new` `{ notification, unread }`. Errors may carry `field` (the input that was refused).
+The kind `circles` is Family Circle's "arrived at" / "left" a saved place.
 Notifications are kept 180 days.
 
 ## My Unit and Bills — `routes/unitFinance.ts`
@@ -434,7 +435,7 @@ they join); a member's `location` and `battery` are filled only in Circles where
 
 | Method & path | Body | Answer |
 |---|---|---|
-| `GET /api/circles` | — | `Circle[]`: `{ id, name, role, sharing, members }` (my role and sharing); members `{ userId, name, role, you, since, sharing, location, battery }` |
+| `GET /api/circles` | — | `Circle[]`: `{ id, name, role, sharing, members, places }` (my role and sharing); members `{ userId, name, role, you, since, sharing, location, battery }`, where `location` is `{ lat, lng, accuracyM, at, speedMps }` (`speedMps`: metres a second, or null when the phone gave none); `places` are `CirclePlace[]`: `{ id, name, lat, lng, radiusM, addedBy, createdAt, removable }`, oldest first |
 | `POST /api/circles` | `{ name }` | `Circle`; the maker is its owner. 409 `conflict` when already in 10 Circles |
 | `PATCH /api/circles/:id` | `{ name }` | `Circle`; owners only |
 | `DELETE /api/circles/:id` | — | `{ deleted: true }`; owners only |
@@ -445,14 +446,24 @@ they join); a member's `location` and `battery` are filled only in Circles where
 | `POST /api/circles/invites/check` | `{ code }` | `CircleInvitePreview`: `{ circle: { name, members }, invitedBy, expiresAt, alreadyMember }`. Refused like join |
 | `POST /api/circles/join` | `{ code }` | `Circle`; 422 `invalid`, 410 `invite_expired` / `invite_used`, 409 `conflict` (Circle full, or 10 Circles) |
 | `DELETE /api/circles/:id/members/:userId` | — | `Circle[]` (mine); owners remove others, anyone removes themselves (leaving). The last owner leaving makes the longest member owner; the last member leaving deletes the Circle |
-| `POST /api/location/report` | `LocationReport`: `{ points: LocationPoint[] (1–200), battery }` | `LocationReportResult`: `{ accepted, sharing, liveUntil }`. Session or `location` token. `sharing: false` (shares nowhere, nothing saved) tells the phone to stop; `liveUntil` (ms, or null) tells it to send fast updates until then (live view). Points with accuracy worse than 1 km, more than 2 minutes ahead or older than 24 hours are dropped; only the newest point is kept, and only if newer than the saved one. 40 a minute |
+| `POST /api/circles/:id/places` | `NewCirclePlace`: `{ name (up to 40), lat, lng, radiusM (50–2000) }` | `Circle` with the place in it; anyone in the Circle. 400 `bad_request` for a bad value, 409 `conflict` at 10 places. Sharing members already inside are marked inside without an alert. 30 an hour |
+| `DELETE /api/circles/:id/places/:placeId` | — | `Circle` without it; whoever saved the place, or an owner (403 otherwise) |
+| `POST /api/location/report` | `LocationReport`: `{ points: LocationPoint[] (1–200), battery }` | `LocationReportResult`: `{ accepted, sharing, liveUntil }`. A point may carry `speedMps`, metres a second (capped at 300; missing or negative is stored as unknown). Session or `location` token. `sharing: false` (shares nowhere, nothing saved) tells the phone to stop; `liveUntil` (ms, or null) tells it to send fast updates until then (live view). Points with accuracy worse than 1 km, more than 2 minutes ahead or older than 24 hours are dropped; only the newest point is kept, and only if newer than the saved one. 40 a minute |
 | `POST /api/location/watch` | `{ circleId }` | `LiveWatch`: `{ liveUntil, members }`. The Circle's map is open: its sharing members (not the watcher) go live for 60 seconds; the app repeats it every ~30 s and stops after 10 minutes. A phone not yet live gets the realtime event `location.live` (`{ until }`) at once; every live phone sees `liveUntil` in its report answers. 404 for someone not in the Circle. Kept in memory. 10 a minute |
 | `POST /api/location/token` | — | `LocationToken`: `{ token, expiresAt }`, a token that can only call `/api/location/report`, for the phone's background task. It lasts as long as the session and ends with it |
 
 Positions are sealed at rest (`seal()`). Codes follow the unit invites' rules (any case, keyed hash, an owner's open
 invites end when they stop being an owner). Realtime: `location.updated` (`{ member: MemberPosition }`) goes to
 everyone in a Circle where the reporter shares; `circle.updated` (`{ circleId }`) to a Circle's members (and to a
-removed one) when members, sharing, the name or invites change.
+removed one) when members, sharing, the name, invites or places change.
+
+Places (`backend/src/circles/places.ts`) are sealed at rest like positions. When an accepted report takes a member who
+shares in the Circle into a place (within `radiusM` of its centre) or out of it (a quarter of the radius past the
+edge, at least 50 m, so a phone at the edge does not flap), everyone else in that Circle gets a notification of kind
+`circles`: "Mona arrived at School" / "Mona left School", `ref: { type: 'circle', id }`. Once each way. A point too
+rough to tell (accuracy worse than 100 m and worse than the radius) is skipped. Turning sharing off or leaving the
+Circle forgets where the person was, without an alert. There are no push notifications: the alert reaches an open app
+at once (`notification.new`) and waits in the inbox otherwise.
 
 ## CUBE gateway access — `routes/gateway.ts`
 

@@ -124,9 +124,11 @@ The table follows the handoff's "Parts we add".
 | Member pins | Built | `MemberPin`: a 44dp disc with the member's initials in a 3dp gradient ring. Other people get the Glass frame's gradient (blue into pink); your own ring is cyan into blue. A battery mark sits at the corner, in the members list's chip colours (teal, amber at 30% and under, red at 15% and under). The name, "(you)" and the "last seen" line are in a tag under the disc. The disc's centre is the position |
 | Accuracy halo | Built | `accuracyHalos()` builds a 48-corner circle `accuracyM` metres around each position, in a `<GeoJSONSource>` with a `fill` and a `line` layer. It slides with the pin |
 | Opening view | Built | Several people: MapLibre fits a box around them (`boundsFor`), with room for the pins. One spot (within about 200 m): street level on its centre (`cameraFor`). Worked out once, so moving pins don't move the map |
-| 3D buildings | Not built | Coverage of building heights around the compound has not been looked at |
+| 3D buildings | Built (7 December 2026) | The map opens leaning back 45° (`pitch` in `src/config/maps.ts`; `0` gives the flat map back). `circleMapStyle(…, true)` swaps the flat `buildings` layer for a `fill-extrusion` layer, `buildings_3d`, placed above the roads and under the first label. Height comes from the tiles' `height` and `min_height`. Few buildings have one (measured from the tiles: 99 of 2,248 in downtown Cairo, 1 of 686 in New Cairo), so the rest stand 7 m, about two storeys. Buildings rise between zoom 14 and 15.5; further out the map stays flat |
 | Member photos | Not built | The Circle API has no photo field: contract, then backend, then app |
-| Saved places, today's trail | Not built | Both need the API and backend first |
+| Saved places | Built (7 December 2026) | The Circle API now has places (`POST` / `DELETE /api/circles/:id/places`). Each is a violet round area (`placeAreas()`, `circlePlace*` colours) with its name in a `PlaceTag` above the centre. Pressing and holding the map chooses the spot for a new one, shown as a dashed amber circle (`circleDraft*`). See [FAMILY_CIRCLE.md](FAMILY_CIRCLE.md#places-and-alerts) |
+| Speed | Built (7 December 2026) | The phone sends `speedMps` with each position. A moving member's pin reads "42 km/h · Just now" (`speedLabel()`, `memberStatusLine()`) |
+| Today's trail | Not built | Needs location history in the API and backend first |
 | Compound outline, gates, amenities | Not built | Needs the shapes |
 | Our font on map labels | Not built | A map server change |
 
@@ -146,8 +148,9 @@ Layers use the `paint` prop. The deprecated `style` prop is not used anywhere.
 
 Three more choices, not in the handoff:
 
-- **North stays up and the map stays flat.** Rotating and tilting are off, so two fingers only zoom.
+- **Two fingers turn and tilt the map** (since 7 December 2026, with 3D buildings; before that north stayed up and the map was flat). The compass shows once the map is turned, and a tap on it puts north back up.
 - **Android draws the map in a texture view** (`androidView="texture"`). The map sits in a rounded panel inside a scrolling page, and a texture view is clipped and scrolls like any other view.
+- **The page holds still while a finger is on the map** (7 December 2026). `dragPan` is passed although it is the default: MapLibre's Android view asks the scrolling page to leave a drag alone only when that prop was set, so without it an up-and-down drag scrolled the page instead of the map. The screen also turns its own scrolling off while the map is touched (`onTouchingChange`), which covers iPhone as well.
 - **English labels first.** The Circle screen is in English. A place with only an Arabic name still shows it.
 
 ## Expo Go and the web
@@ -213,6 +216,6 @@ New questions:
 - [ ] **Who makes the first build?** Nothing is proven on a phone until one exists.
 - [ ] **Label language.** English first, or Arabic? One word in `src/config/maps.ts`.
 - [ ] **The colours.** Chosen from the app's palette and seen only in a desktop browser. Who signs them off on a phone?
-- [ ] **3D buildings.** Wanted? Look at how many buildings around the compound have a height in OpenStreetMap first.
+- [x] **3D buildings.** Built on 7 December 2026. Still open: does the 7 m default height look right on a phone around the compound?
 - [ ] **The Google key.** Who deletes `GOOGLE_MAPS_ANDROID_API_KEY` from EAS and turns it off in Google Cloud, once the MapLibre build is in the store?
 - [ ] **Arabic on a web map.** See "Expo Go and the web".
