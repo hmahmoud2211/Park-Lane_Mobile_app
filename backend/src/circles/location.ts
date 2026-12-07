@@ -6,20 +6,32 @@ import { ApiError } from '../errors.ts';
 import { sharesAnywhere, viewerIdsOf } from '../repositories/circles.ts';
 import { findMemberLocation, type MemberLocationRow, updateMemberBattery, upsertMemberLocation } from '../repositories/memberLocations.ts';
 import { liveUntilOf } from './live.ts';
+import { noteMovement } from './places.ts';
 
 /**
  * Family Circle positions (docs/plans/FAMILY_CIRCLE_PLAN.md). A phone reports the points it collected and its
  * battery; the backend keeps only the newest point, sealed, and pushes it to the people in a Circle where that person
  * shares. Someone who shares nowhere is told so (`sharing: false`) and nothing is saved, so a phone that missed the
  * switch being turned off stops by itself.
+ *
+ * A point may carry the phone's speed; it is kept with the point and shown to the same people. A new point is also
+ * checked against the saved places of the Circles where the person shares (places.ts).
  */
 
 export const MAX_POINTS = 200;
 const MAX_ACCURACY_M = 1000;
 const MAX_FUTURE_MS = 2 * 60_000;
 const MAX_AGE_MS = 24 * 3600_000;
+/** Faster than an airliner is a broken reading. */
+const MAX_SPEED_MPS = 300;
 
 const bad = (message: string) => new ApiError('bad_request', message);
+
+/** Metres per second to one decimal, or null: phones send nothing, or a negative number, when they cannot tell. */
+function speedOf(input: unknown): number | null {
+  if (typeof input !== 'number' || !Number.isFinite(input) || input < 0) return null;
+  return Math.round(Math.min(input, MAX_SPEED_MPS) * 10) / 10;
+}
 
 function pointOf(input: unknown, now: number): { point: LocationPoint; atMs: number } {
   const raw = (input ?? {}) as Record<string, unknown>;
@@ -33,7 +45,7 @@ function pointOf(input: unknown, now: number): { point: LocationPoint; atMs: num
     // Too rough, from the future or too old: dropped quietly rather than failing the points around it.
     return { point: { lat, lng, accuracyM, at: new Date(atMs).toISOString() }, atMs: Number.NaN };
   }
-  return { point: { lat, lng, accuracyM: Math.round(accuracyM), at: new Date(atMs).toISOString() }, atMs };
+  return { point: { lat, lng, accuracyM: Math.round(accuracyM), at: new Date(atMs).toISOString(), speedMps: speedOf(raw.speedMps) }, atMs };
 }
 
 function batteryOf(input: unknown): BatteryInfo | null {
@@ -52,8 +64,8 @@ export function positionOf(userId: string, row: MemberLocationRow | null | undef
   }
   let location: LocationPoint | null = null;
   try {
-    const sealed = JSON.parse(unseal(row.point)) as { lat: number; lng: number; accuracyM: number };
-    location = { lat: sealed.lat, lng: sealed.lng, accuracyM: sealed.accuracyM, at: new Date(row.at).toISOString() };
+    const sealed = JSON.parse(unseal(row.point)) as { lat: number; lng: number; accuracyM: number; speedMps?: number | null };
+    location = { lat: sealed.lat, lng: sealed.lng, accuracyM: sealed.accuracyM, at: new Date(row.at).toISOString(), speedMps: sealed.speedMps ?? null };
   } catch {
     // A row sealed with another key (a restored database): show no position rather than fail the Circle.
   }
@@ -79,16 +91,17 @@ export function reportLocation(user: User, body: Record<string, unknown>, now = 
   const saved = findMemberLocation(user.id);
   let accepted = false;
   if (newest && (!saved || newest.atMs > saved.at)) {
-    const { lat, lng, accuracyM } = newest.point;
+    const { lat, lng, accuracyM, speedMps } = newest.point;
     upsertMemberLocation({
       userId: user.id,
-      point: seal(JSON.stringify({ lat, lng, accuracyM })),
+      point: seal(JSON.stringify({ lat, lng, accuracyM, speedMps })),
       at: newest.atMs,
       batteryLevel: battery?.level ?? null,
       charging: battery?.charging ?? null,
       updatedAt: now,
     });
     accepted = true;
+    noteMovement(user, newest.point, now);
   } else if (saved && battery) {
     updateMemberBattery(user.id, battery.level, battery.charging, now);
   } else {

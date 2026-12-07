@@ -20,7 +20,7 @@ import { publish } from './events.ts';
  * A kind the resident turned off is not stored or sent. Push notifications to the phone are not part of this.
  */
 
-export const NOTIFICATION_KINDS: readonly NotificationKind[] = ['requests', 'visitors', 'parcels', 'bookings', 'community', 'bills', 'parking', 'account'];
+export const NOTIFICATION_KINDS: readonly NotificationKind[] = ['requests', 'visitors', 'parcels', 'bookings', 'community', 'bills', 'parking', 'circles', 'account'];
 
 const isKind = (value: unknown): value is NotificationKind => typeof value === 'string' && (NOTIFICATION_KINDS as readonly string[]).includes(value);
 

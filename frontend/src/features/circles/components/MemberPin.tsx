@@ -6,8 +6,8 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '../../../components/common/AppText';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 import type { AppTheme } from '../../../types/theme.types';
-import { batteryLabel, batteryTone, lastSeenLabel, memberInitials } from '../services/circleRules';
-import type { BatteryInfo, CircleMember } from '../types';
+import { batteryLabel, batteryTone, memberInitials, memberStatusLine } from '../services/circleRules';
+import type { BatteryInfo, CircleMember, CirclePlace } from '../types';
 
 /** No Figma reference for the Circle map: a 44dp disc (the touch target) in a 3dp gradient ring. */
 export const MEMBER_PIN_DISC = 44;
@@ -25,20 +25,27 @@ const TAG_STROKE = 1;
 export interface MemberPinProps {
   /** A member with a position. */
   member: CircleMember;
+  /** The Circle's saved places: a member inside one reads "At Home". */
+  places?: readonly CirclePlace[];
+  /** The time the wording is worked out for; the map passes a clock so "Just now" and a speed don't go stale. */
+  nowMs?: number;
 }
+
+const NO_PLACES: readonly CirclePlace[] = [];
 
 /**
  * A family member on the Circle map: their initials in a ring (the Glass frame's gradient; your own is the cards'
- * cyan), a battery mark, and under it their name and when they were last seen. The disc's centre is the position.
+ * cyan), a battery mark, and under it their name and a line saying where they are if it is a saved place, how fast
+ * they are going if they are moving, and when they were last seen. The disc's centre is the position.
  */
-export function MemberPin({ member }: MemberPinProps) {
+export function MemberPin({ member, places = NO_PLACES, nowMs }: MemberPinProps) {
   const theme = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const ring = member.you
     ? ([theme.colors.cardStrokeFrom, theme.colors.cardStrokeTo] as const)
     : ([theme.colors.frameGradientStart, theme.colors.frameGradientEnd] as const);
   const name = member.you ? `${member.name} (you)` : member.name;
-  const seen = member.location ? lastSeenLabel(member.location.at) : '';
+  const seen = member.location ? memberStatusLine(member.location, places, nowMs) : '';
   const battery = member.battery ? batteryMark(theme, member.battery) : null;
 
   return (
@@ -66,7 +73,8 @@ export function MemberPin({ member }: MemberPinProps) {
         <AppText variant="tileTitle" align="center" numberOfLines={1}>
           {name}
         </AppText>
-        <AppText variant="tileCaption" align="center" color={theme.colors.textSupport} numberOfLines={1}>
+        {/* Two lines: "At School · 42 km/h · Just now" is wider than the pin. */}
+        <AppText variant="tileCaption" align="center" color={theme.colors.textSupport} numberOfLines={2}>
           {seen}
         </AppText>
       </View>

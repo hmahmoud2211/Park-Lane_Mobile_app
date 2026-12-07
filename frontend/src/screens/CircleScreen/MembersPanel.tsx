@@ -8,10 +8,11 @@ import { Notice } from '../../components/feedback/Notice';
 import { NeonPanel } from '../../components/ui/NeonPanel';
 import { PanelHeading } from '../../components/ui/PanelHeading';
 import { StatusChip } from '../../components/ui/StatusChip';
-import { batteryLabel, batteryTone, lastSeenLabel, memberState } from '../../features/circles/services/circleRules';
+import { batteryLabel, batteryTone, lastSeenLabel, memberState, placeAt, speedLabel } from '../../features/circles/services/circleRules';
 import type { Circle, CircleMember } from '../../features/circles/types';
 import { EmsError } from '../../features/ems/services/emsHttp';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { useNow } from '../../hooks/useNow';
 import { circleCopy as copy } from './CircleScreen.data';
 import { SMALL_BUTTON_HEIGHT, type createStyles } from './CircleScreen.styles';
 
@@ -22,9 +23,17 @@ interface MembersPanelProps {
   styles: ReturnType<typeof createStyles>;
 }
 
-/** Who is in the Circle: when each sharing member was last seen and their battery. Owners remove people; anyone leaves. */
+/** How often "Seen just now" and a speed are worked out again while the screen stays open. */
+const WORDING_REFRESH_MS = 30_000;
+
+/**
+ * Who is in the Circle: when each sharing member was last seen, their battery, the saved place they are in and how
+ * fast they are going while they move. Owners remove people; anyone leaves.
+ */
 export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps) {
   const theme = useAppTheme();
+  const now = useNow(WORDING_REFRESH_MS);
+  const places = circle.places ?? [];
   const [confirming, setConfirming] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ id: string; message: string } | null>(null);
@@ -46,7 +55,7 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
   const status = (member: CircleMember) => {
     switch (memberState(member)) {
       case 'located':
-        return copy.seen(lastSeenLabel(member.location!.at));
+        return copy.seen(lastSeenLabel(member.location!.at, now));
       case 'waiting':
         return copy.waiting;
       case 'notSharing':
@@ -56,6 +65,8 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
 
   const renderRow = (member: CircleMember) => {
     const removable = circle.role === 'owner' && !member.you;
+    const place = member.location ? placeAt(member.location, places) : null;
+    const speed = member.location ? speedLabel(member.location, now) : null;
     return (
       <GlassSurface
         key={member.userId}
@@ -75,13 +86,17 @@ export function MembersPanel({ circle, removeMember, styles }: MembersPanelProps
           {member.you ? <StatusChip label={copy.you} tone="teal" icon="person-outline" /> : null}
           {member.role === 'owner' ? <StatusChip label={copy.owner} tone="slate" icon="key-outline" /> : null}
         </View>
-        {member.battery ? (
+        {member.battery || place || speed ? (
           <View style={styles.row}>
-            <StatusChip
-              label={batteryLabel(member.battery)}
-              tone={batteryTone(member.battery)}
-              icon={member.battery.charging ? 'battery-charging-outline' : 'battery-half-outline'}
-            />
+            {place ? <StatusChip label={copy.atPlace(place.name)} tone="violet" icon="location-outline" /> : null}
+            {speed ? <StatusChip label={speed} tone="indigo" icon="speedometer-outline" /> : null}
+            {member.battery ? (
+              <StatusChip
+                label={batteryLabel(member.battery)}
+                tone={batteryTone(member.battery)}
+                icon={member.battery.charging ? 'battery-charging-outline' : 'battery-half-outline'}
+              />
+            ) : null}
           </View>
         ) : null}
         {removable && confirming === member.userId ? (

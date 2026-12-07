@@ -1,4 +1,5 @@
 import {
+  addPlace,
   cancelInvite,
   checkInvite,
   createCircle,
@@ -8,6 +9,7 @@ import {
   listCircles,
   listInvites,
   removeMember,
+  removePlace,
   renameCircle,
   setSharing,
 } from '../circles/circles.ts';
@@ -33,6 +35,8 @@ import type { RouteGroup } from '../http/router.ts';
  *   POST   /api/circles/invites/check { code }       which Circle a code is for, before joining
  *   POST   /api/circles/join { code }                join a Circle with a code
  *   DELETE /api/circles/:id/members/:userId          remove a member (owners), or leave (my own id)
+ *   POST   /api/circles/:id/places { name, lat, lng, radiusM }  save a place, such as Home (anyone in the Circle)
+ *   DELETE /api/circles/:id/places/:placeId          remove a place (whoever saved it, or an owner)
  *   POST   /api/location/report { points, battery }  the phone's latest points and battery (session or location token)
  *   POST   /api/location/token                       a location token for the phone's background task
  *   POST   /api/location/watch { circleId }          the Circle's map is open: its sharing members go live for a minute
@@ -44,6 +48,8 @@ const SHARING = new RegExp(`^/api/circles/${ID}/sharing$`);
 const INVITES = new RegExp(`^/api/circles/${ID}/invites$`);
 const INVITE = new RegExp(`^/api/circles/${ID}/invites/([0-9]{1,15})$`);
 const MEMBER = new RegExp(`^/api/circles/${ID}/members/([^/]{1,64})$`);
+const PLACES = new RegExp(`^/api/circles/${ID}/places$`);
+const PLACE = new RegExp(`^/api/circles/${ID}/places/${ID}$`);
 
 /** A report carries up to 200 points: more than the 16 KB default body. */
 const REPORT_MAX_BYTES = 64 * 1024;
@@ -125,6 +131,18 @@ export const circleRoutes: RouteGroup = async ({ req, res, path, method }) => {
   const invite = INVITE.exec(path);
   if (invite && method === 'DELETE') {
     ok(res, cancelInvite(requireUser(req), invite[1], invite[2]));
+    return true;
+  }
+  const places = PLACES.exec(path);
+  if (places && method === 'POST') {
+    const user = requireUser(req);
+    throttle('circle-place', user.id);
+    ok(res, addPlace(user, places[1], await readJson(req)));
+    return true;
+  }
+  const place = PLACE.exec(path);
+  if (place && method === 'DELETE') {
+    ok(res, removePlace(requireUser(req), place[1], place[2]));
     return true;
   }
   const member = MEMBER.exec(path);

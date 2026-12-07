@@ -29,7 +29,13 @@ export function pointOf(location: LocationObject): LocationPoint {
     lng: location.coords.longitude,
     accuracyM: location.coords.accuracy ?? 0,
     at: new Date(location.timestamp).toISOString(),
+    speedMps: speedOf(location.coords.speed),
   };
+}
+
+/** Metres per second, or null where the phone cannot tell: iPhones say -1 then, Android nothing. */
+function speedOf(speed: number | null | undefined): number | null {
+  return typeof speed === 'number' && Number.isFinite(speed) && speed >= 0 ? speed : null;
 }
 
 /** The phone's battery, or null where it can't tell (a simulator, the web). */

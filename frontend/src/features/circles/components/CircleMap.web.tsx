@@ -1,9 +1,15 @@
 import type { StyleProp, ViewStyle } from 'react-native';
 
-import type { CircleMember } from '../types';
+import type { RoundArea } from '../services/circleRules';
+import type { CircleMember, CirclePlace } from '../types';
 
+/** The same props as the phone's map (CircleMap.tsx), so the screen is written once. */
 export interface CircleMapProps {
   members: readonly CircleMember[];
+  places?: readonly CirclePlace[];
+  draft?: (RoundArea & { label: string }) | null;
+  onPickSpot?: (spot: { lat: number; lng: number }) => void;
+  onTouchingChange?: (touching: boolean) => void;
   style?: StyleProp<ViewStyle>;
 }
 

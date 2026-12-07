@@ -1,5 +1,5 @@
 import { brand } from '../../../config/brand';
-import type { BatteryInfo, Circle, CircleMember, MemberPosition } from '../types';
+import type { BatteryInfo, Circle, CircleMember, CirclePlace, LocationPoint, MemberPosition } from '../types';
 
 /** Rules for showing a Family Circle, with no React or network (circleRules.checks.ts checks them). */
 
@@ -92,40 +92,109 @@ export function memberInitials(name: string): string {
 }
 
 const METRES_PER_DEGREE = 111_320;
-/** Corners of the halo's outline: enough to look round at any zoom. */
-const HALO_CORNERS = 48;
+/** Corners of a round area's outline: enough to look round at any zoom. */
+const AREA_CORNERS = 48;
 
-/** A circle on the map as GeoJSON, which MapLibre draws; `userId` says whose it is. */
-export interface AccuracyHalos {
+/** Round areas on the map as GeoJSON, which MapLibre draws; `id` says whose halo or which place each is. */
+export interface MapAreas {
   type: 'FeatureCollection';
   features: {
     type: 'Feature';
-    properties: { userId: string };
+    properties: { id: string };
     geometry: { type: 'Polygon'; coordinates: number[][][] };
   }[];
 }
 
+/** A point on the map with a reach in metres: a position with its accuracy, or a place. */
+export interface RoundArea {
+  lat: number;
+  lng: number;
+  radiusM: number;
+}
+
 /**
- * A circle `accuracyM` metres around each member's position: how far off the phone says it may be. Built as an
- * outline in degrees because MapLibre sizes its own circles in screen pixels, not metres; a degree of longitude
- * is shorter away from the equator, so the outline is widened to stay round on the ground.
+ * A circle `radiusM` metres around a point, as one GeoJSON feature. Built as an outline in degrees because MapLibre
+ * sizes its own circles in screen pixels, not metres; a degree of longitude is shorter away from the equator, so
+ * the outline is widened to stay round on the ground.
  */
-export function accuracyHalos(members: readonly CircleMember[]): AccuracyHalos {
+function areaFeature(id: string, { lat, lng, radiusM }: RoundArea): MapAreas['features'][number] {
+  const latRadius = radiusM / METRES_PER_DEGREE;
+  const lngRadius = latRadius / Math.max(0.01, Math.cos((lat * Math.PI) / 180));
+  // The outline ends on the corner it started from, as GeoJSON asks.
+  const outline = Array.from({ length: AREA_CORNERS + 1 }, (_, corner) => {
+    const angle = ((corner % AREA_CORNERS) / AREA_CORNERS) * 2 * Math.PI;
+    return [lng + lngRadius * Math.cos(angle), lat + latRadius * Math.sin(angle)];
+  });
+  return { type: 'Feature', properties: { id }, geometry: { type: 'Polygon', coordinates: [outline] } };
+}
+
+/** A circle `accuracyM` metres around each member's position: how far off the phone says it may be. */
+export function accuracyHalos(members: readonly CircleMember[]): MapAreas {
   return {
     type: 'FeatureCollection',
     features: members.flatMap((member) => {
       const { location } = member;
       if (!location || !(location.accuracyM > 0)) return [];
-      const latRadius = location.accuracyM / METRES_PER_DEGREE;
-      const lngRadius = latRadius / Math.max(0.01, Math.cos((location.lat * Math.PI) / 180));
-      // The outline ends on the corner it started from, as GeoJSON asks.
-      const outline = Array.from({ length: HALO_CORNERS + 1 }, (_, corner) => {
-        const angle = ((corner % HALO_CORNERS) / HALO_CORNERS) * 2 * Math.PI;
-        return [location.lng + lngRadius * Math.cos(angle), location.lat + latRadius * Math.sin(angle)];
-      });
-      return [{ type: 'Feature' as const, properties: { userId: member.userId }, geometry: { type: 'Polygon' as const, coordinates: [outline] } }];
+      return [areaFeature(member.userId, { lat: location.lat, lng: location.lng, radiusM: location.accuracyM })];
     }),
   };
+}
+
+/** The Circle's saved places (or a spot being chosen for a new one) as round areas for the map. */
+export function placeAreas(places: readonly (RoundArea & { id: string })[]): MapAreas {
+  return { type: 'FeatureCollection', features: places.map((place) => areaFeature(place.id, place)) };
+}
+
+/** A Circle holds this many places (the backend refuses the next one). */
+export const MAX_CIRCLE_PLACES = 10;
+/** The sizes offered for a new place, in metres from its centre: a house, a school or mall, a neighbourhood. */
+export const PLACE_SIZES_M = [100, 250, 500] as const;
+export const DEFAULT_PLACE_SIZE_M = PLACE_SIZES_M[0];
+
+/** The names of the people who are in a place right now, for its row in the list. */
+export function membersAt(place: CirclePlace, members: readonly CircleMember[], places: readonly CirclePlace[]): string[] {
+  return members.flatMap((member) => (member.location && placeAt(member.location, places)?.id === place.id ? [member.name] : []));
+}
+
+/** Metres between two points. Flat-earth arithmetic: exact enough across a town, and a place is 2 km at most. */
+export function metresBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const north = (b.lat - a.lat) * METRES_PER_DEGREE;
+  const east = (b.lng - a.lng) * METRES_PER_DEGREE * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
+  return Math.hypot(north, east);
+}
+
+/** The saved place a position is in, or null. Inside two at once (School inside a wider Town), the nearer centre wins. */
+export function placeAt(location: { lat: number; lng: number }, places: readonly CirclePlace[]): CirclePlace | null {
+  let found: { place: CirclePlace; distance: number } | null = null;
+  for (const place of places) {
+    const distance = metresBetween(location, place);
+    if (distance <= place.radiusM && (!found || distance < found.distance)) {
+      found = { place, distance };
+    }
+  }
+  return found?.place ?? null;
+}
+
+/** Slower than this (a slow walk, about 3 km/h) is standing still, or the phone's position wobbling. */
+const MOVING_MPS = 0.8;
+/** A speed older than this says nothing about now. */
+const SPEED_FRESH_MS = 2 * 60_000;
+
+/** "42 km/h" while someone is on the move, or null: standing still, an old position, or a phone that sent no speed. */
+export function speedLabel(location: LocationPoint, nowMs: number = Date.now()): string | null {
+  const speed = location.speedMps;
+  if (typeof speed !== 'number' || !(speed >= MOVING_MPS)) return null;
+  if (nowMs - Date.parse(location.at) > SPEED_FRESH_MS) return null;
+  return `${Math.round(speed * 3.6)} km/h`;
+}
+
+/**
+ * The line under a name on the map: where they are if it is a saved place, how fast they are going if they are
+ * moving, and when they were last seen. "At School · Just now", "42 km/h · Just now", "5 min ago".
+ */
+export function memberStatusLine(location: LocationPoint, places: readonly CirclePlace[], nowMs: number = Date.now()): string {
+  const place = placeAt(location, places);
+  return [place ? `At ${place.name}` : null, speedLabel(location, nowMs), lastSeenLabel(location.at, nowMs)].filter(Boolean).join(' · ');
 }
 
 /** Further than this (about 2 km) a pin jumps instead of sliding: it was off for a while, not moving. */

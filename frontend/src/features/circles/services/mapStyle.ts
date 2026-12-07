@@ -19,6 +19,7 @@ export type MapColors = Record<
   | 'basemapFarm'
   | 'basemapSand'
   | 'basemapBuilding'
+  | 'basemapBuilding3d'
   | 'basemapRoadCasing'
   | 'basemapTunnel'
   | 'basemapRoadMinor'
@@ -147,11 +148,49 @@ export function parkLaneFlavor(colors: MapColors): Flavor {
   };
 }
 
+/** Buildings start to rise at this zoom and stand at full height from the second: far out, a flat map reads better. */
+const RISE_FROM_ZOOM = 14;
+const RISE_FULL_ZOOM = 15.5;
 /**
- * The MapLibre style for the Circle map. `baseUrl` is the map server (config/maps.ts). Build it once and keep it:
- * a new style object makes MapLibre load the map again.
+ * The height, in metres, given to a building OpenStreetMap has no height for: about two storeys. Without it only the
+ * few measured buildings would stand up and the rest of the street would lie flat.
  */
-export function circleMapStyle(baseUrl: string, colors: MapColors, lang: MapLanguage): StyleSpecification {
+const UNMEASURED_HEIGHT_M = 7;
+const BUILDING_3D_OPACITY = 0.85;
+
+/**
+ * The flat `buildings` layer swapped for one that stands up, reading the tiles' `height` and `min_height`. It goes
+ * above the roads and under the first label: drawn where the flat one sits, the roads behind a building would be
+ * painted over its walls.
+ */
+function withBuildings3d(flat: StyleSpecification['layers'], colors: MapColors): StyleSpecification['layers'] {
+  const buildings = flat.find((layer) => layer.id === 'buildings');
+  if (!buildings || buildings.type !== 'fill') return flat;
+  const rest = flat.filter((layer) => layer !== buildings);
+  const standing: StyleSpecification['layers'][number] = {
+    id: 'buildings_3d',
+    type: 'fill-extrusion',
+    source: SOURCE,
+    'source-layer': 'buildings',
+    ...(buildings.filter ? { filter: buildings.filter } : {}),
+    paint: {
+      'fill-extrusion-color': colors.basemapBuilding3d,
+      'fill-extrusion-opacity': BUILDING_3D_OPACITY,
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], RISE_FROM_ZOOM, 0, RISE_FULL_ZOOM, ['coalesce', ['get', 'height'], UNMEASURED_HEIGHT_M]],
+      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], RISE_FROM_ZOOM, 0, RISE_FULL_ZOOM, ['coalesce', ['get', 'min_height'], 0]],
+    },
+  };
+  const firstLabel = rest.findIndex((layer) => layer.type === 'symbol');
+  return firstLabel < 0 ? [...rest, standing] : [...rest.slice(0, firstLabel), standing, ...rest.slice(firstLabel)];
+}
+
+/**
+ * The MapLibre style for the Circle map. `baseUrl` is the map server (config/maps.ts). `buildings3d` makes the
+ * buildings stand up when the map is tilted. Build the style once and keep it: a new style object makes MapLibre
+ * load the map again.
+ */
+export function circleMapStyle(baseUrl: string, colors: MapColors, lang: MapLanguage, buildings3d = false): StyleSpecification {
+  const flat = layers(SOURCE, parkLaneFlavor(colors), { lang }).filter((layer) => !HIDDEN_LAYERS.has(layer.id));
   return {
     version: 8,
     glyphs: `${baseUrl}/assets/fonts/{fontstack}/{range}.pbf`,
@@ -161,6 +200,6 @@ export function circleMapStyle(baseUrl: string, colors: MapColors, lang: MapLang
       // The map index carries the tile address, zoom 0-15, Egypt's bounds and the OpenStreetMap credit.
       [SOURCE]: { type: 'vector', url: `${baseUrl}/tiles/parklane.json` },
     },
-    layers: layers(SOURCE, parkLaneFlavor(colors), { lang }).filter((layer) => !HIDDEN_LAYERS.has(layer.id)),
+    layers: buildings3d ? withBuildings3d(flat, colors) : flat,
   };
 }

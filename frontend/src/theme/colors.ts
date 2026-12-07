@@ -404,6 +404,14 @@ export const colors = {
   /** How far off a member's position may be: a faint cyan disc around their pin. */
   circleHaloFill: 'rgba(25, 215, 255, 0.14)',
   circleHaloStroke: 'rgba(25, 215, 255, 0.55)',
+  /** Buildings standing up in 3D: their own shade, since the map's light then darkens the walls. */
+  basemapBuilding3d: '#1B3F96',
+  /** A saved place (Home, School): a violet area, so it never reads as a cyan accuracy halo. */
+  circlePlaceFill: 'rgba(122, 77, 255, 0.16)',
+  circlePlaceStroke: 'rgba(152, 111, 249, 0.80)',
+  /** The spot being chosen for a new place: the system's amber, as something not saved yet. */
+  circleDraftFill: 'rgba(255, 200, 97, 0.14)',
+  circleDraftStroke: 'rgba(255, 200, 97, 0.90)',
   /** The name tag under a pin: `backgroundDeep`, nearly opaque so it reads over streets. */
   circlePinTag: 'rgba(0, 17, 44, 0.88)',
   /** The QR's quiet zone must be light for scanners. */

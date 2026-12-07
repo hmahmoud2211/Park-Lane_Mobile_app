@@ -18,6 +18,11 @@ export interface LocationPoint {
   accuracyM: number;
   /** ISO time the phone took it. */
   at: string;
+  /**
+   * How fast the phone was moving when it took the point, in metres per second (multiply by 3.6 for km/h). Null or
+   * left out when the phone could not tell, and by backends and apps from before speed was sent.
+   */
+  speedMps?: number | null;
 }
 
 export interface BatteryInfo {
@@ -83,6 +88,38 @@ export interface Circle {
   /** Whether the signed-in person shares in this Circle. */
   sharing: boolean;
   members: CircleMember[];
+  /** The Circle's saved places, oldest first. Left out by a backend from before places. */
+  places?: CirclePlace[];
+}
+
+/**
+ * A place a Circle saved, such as Home or School: a round area on the map that everyone in the Circle sees. When a
+ * member who shares in the Circle enters or leaves it, the others get a notification (kind `circles`).
+ */
+export interface CirclePlace {
+  id: string;
+  name: string;
+  /** The centre, in degrees. */
+  lat: number;
+  lng: number;
+  /** How far the place reaches from its centre, in metres (50 to 2000). */
+  radiusM: number;
+  /** Who saved it; '' when they have deleted their account. */
+  addedBy: string;
+  /** ISO time it was saved. */
+  createdAt: string;
+  /** Whether the signed-in person may remove it: they saved it, or they own the Circle. */
+  removable: boolean;
+}
+
+/** POST /api/circles/:id/places (anyone in the Circle; at most 10 places): answers the Circle with the place in it. */
+export interface NewCirclePlace {
+  /** Up to 40 characters. */
+  name: string;
+  lat: number;
+  lng: number;
+  /** 50 to 2000. */
+  radiusM: number;
 }
 
 /** POST /api/circles/:id/invites (owners): a code another account enters to join; single use, 24 hours. */

@@ -17,4 +17,9 @@ export const mapsConfig = {
    * a place with only an Arabic name still shows it.
    */
   language: 'en',
+  /**
+   * How far the map leans back when it opens, in degrees, so buildings stand up in 3D. `0` gives a flat map seen
+   * from straight above, with flat buildings. People can still tilt it with two fingers.
+   */
+  pitch: 45,
 } as const;

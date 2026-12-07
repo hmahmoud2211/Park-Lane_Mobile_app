@@ -18,8 +18,8 @@ import { useCircleInvites } from '../../features/circles/hooks/useCircleInvites'
 import { useCircles } from '../../features/circles/hooks/useCircles';
 import { useLiveWatch } from '../../features/circles/hooks/useLiveWatch';
 import { useLocationSharing } from '../../features/circles/hooks/useLocationSharing';
-import { locatedMembers } from '../../features/circles/services/circleRules';
-import type { Circle } from '../../features/circles/types';
+import { MAX_CIRCLE_PLACES, locatedMembers } from '../../features/circles/services/circleRules';
+import type { Circle, CirclePlace } from '../../features/circles/types';
 import { useEms } from '../../features/ems/hooks/useEms';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import type { RootStackScreenProps } from '../../types/navigation.types';
@@ -27,14 +27,18 @@ import { circleCopy as copy } from './CircleScreen.data';
 import { BUTTON_HEIGHT, SMALL_BUTTON_HEIGHT, createStyles } from './CircleScreen.styles';
 import { InvitePanel } from './InvitePanel';
 import { MembersPanel } from './MembersPanel';
+import { PlacesPanel, emptyPlaceDraft, type PlaceDraft } from './PlacesPanel';
 import { SharingPanel } from './SharingPanel';
 import { StartPanel } from './StartPanel';
 
+const NO_PLACES: readonly CirclePlace[] = [];
+
 /**
- * Family Circle (docs/plans/FAMILY_CIRCLE_PLAN.md): the people in your Circles on a map, when each was last seen and
- * their battery, and your own sharing switch. Without a Circle, make one or join with a code. Owners invite anyone
- * with the app, also people outside the compound. Positions arrive live. The map is our own (MapLibre, in every
- * iPhone and Android build); the web app and Expo Go show the list without a map.
+ * Family Circle (docs/plans/FAMILY_CIRCLE_PLAN.md): the people in your Circles on a map, when each was last seen,
+ * how fast they are moving and their battery, the Circle's saved places (Home, School), and your own sharing
+ * switch. Without a Circle, make one or join with a code. Owners invite anyone with the app, also people outside
+ * the compound. Positions arrive live. The map is our own (MapLibre, in every iPhone and Android build); the web app
+ * and Expo Go show the list without a map.
  */
 export function CircleScreen() {
   const theme = useAppTheme();
@@ -47,8 +51,17 @@ export function CircleScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // A place being added to the Circle on screen: the Places panel fills it in and the map shows it.
+  const [placeDraft, setPlaceDraft] = useState<PlaceDraft | null>(null);
+  // A finger is on the map: the page holds still, so dragging the map does not scroll it too.
+  const [mapTouched, setMapTouched] = useState(false);
 
   const selected: Circle | null = list?.find((circle) => circle.id === selectedId) ?? list?.[0] ?? null;
+  const places = selected?.places ?? NO_PLACES;
+  const draftArea = useMemo(
+    () => (placeDraft?.spot ? { ...placeDraft.spot, radiusM: placeDraft.radiusM, label: copy.placeDraftTag } : null),
+    [placeDraft],
+  );
   const invites = useCircleInvites(selected?.role === 'owner' ? selected.id : null);
   // The same list while nothing changed, so the map's pins don't restart their slide on every render.
   const located = useMemo(() => (selected ? locatedMembers(selected) : []), [selected]);
@@ -56,10 +69,22 @@ export function CircleScreen() {
   const someoneShares = selected?.members.some((member) => member.sharing && !member.you) ?? false;
   const live = useLiveWatch(someoneShares && selected ? selected.id : null, useIsFocused());
 
+  const select = (circleId: string) => {
+    setSelectedId(circleId);
+    // A half-made place belongs to the Circle it was started in.
+    setPlaceDraft(null);
+  };
+
   const onStarted = (circle: Circle, note: string | null) => {
-    setSelectedId(circle.id);
+    select(circle.id);
     setMessage(note);
     setAdding(false);
+  };
+
+  /** Pressing and holding the map chooses where a new place goes, and opens the form if it was closed. */
+  const pickSpot = (spot: { lat: number; lng: number }) => {
+    if (places.length >= MAX_CIRCLE_PLACES) return;
+    setPlaceDraft((current) => ({ ...(current ?? emptyPlaceDraft), spot }));
   };
 
   const renderSignedOut = () => (
@@ -73,6 +98,19 @@ export function CircleScreen() {
   );
 
   const renderCircle = (circle: Circle, all: readonly Circle[]) => {
+    const mapShown = circleMapAvailable && located.length > 0;
+    const placesPanel = (
+      <PlacesPanel
+        key={circle.id}
+        circle={circle}
+        draft={placeDraft}
+        onDraftChange={setPlaceDraft}
+        mapShown={mapShown}
+        addPlace={circles.addPlace}
+        removePlace={circles.removePlace}
+        styles={styles}
+      />
+    );
     return (
       <>
         {all.length > 1 ? (
@@ -84,17 +122,25 @@ export function CircleScreen() {
                 iconSet="ionicons"
                 iconName="people-outline"
                 selected={item.id === circle.id}
-                onPress={() => setSelectedId(item.id)}
+                onPress={() => select(item.id)}
                 role="tab"
               />
             ))}
           </View>
         ) : null}
 
-        {circleMapAvailable && located.length > 0 ? (
+        {mapShown ? (
           <NeonPanel style={styles.mapPanel}>
             {/* A new key per Circle opens the map on that Circle's people. */}
-            <CircleMap key={circle.id} members={located} style={styles.map} />
+            <CircleMap
+              key={circle.id}
+              members={located}
+              places={places}
+              draft={draftArea}
+              onPickSpot={pickSpot}
+              onTouchingChange={setMapTouched}
+              style={styles.map}
+            />
           </NeonPanel>
         ) : null}
         {located.length === 0 ? <Notice tone="info">{copy.mapEmpty}</Notice> : null}
@@ -115,6 +161,8 @@ export function CircleScreen() {
           </AppText>
         ) : null}
 
+        {/* Places belong with the map: right under it when there is one, after the people when there is not. */}
+        {mapShown ? placesPanel : null}
         <SharingPanel
           circle={circle}
           access={sharing.access}
@@ -126,6 +174,7 @@ export function CircleScreen() {
           styles={styles}
         />
         <MembersPanel circle={circle} removeMember={circles.removeMember} styles={styles} />
+        {mapShown ? null : placesPanel}
         {circle.role === 'owner' ? (
           <InvitePanel circleName={circle.name} open={invites.open} create={invites.create} cancel={invites.cancel} styles={styles} />
         ) : (
@@ -174,7 +223,7 @@ export function CircleScreen() {
   };
 
   return (
-    <InnerScreenFrame contentStyle={styles.content}>
+    <InnerScreenFrame contentStyle={styles.content} scrollEnabled={!mapTouched}>
       <PageHeader title={copy.title} subtitle={copy.subtitle} style={styles.header} />
       {message ? <Notice tone="success">{message}</Notice> : null}
       {renderBody()}
