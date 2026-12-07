@@ -10,7 +10,7 @@ First draft: 13 November 2026.
 | 1 | Circles with invite codes, live location + phone battery | Large | built (backend + app, 18 Nov 2026); waiting for the two-phone test |
 | 1b | Live view while someone watches (option B), pins that slide | Medium | built (18 Nov 2026); waiting for the two-phone test |
 | 2 | Push notifications + place alerts | Large | not started |
-| 3 | Location history | Medium | not started |
+| 3 | Location history | Medium | built (backend + app, 7 Dec 2026), ahead of Phase 2; waiting for the two-phone test. See [FAMILY_CIRCLE.md](../FAMILY_CIRCLE.md#location-history) |
 
 The "Find my things" button (Apple's Find My, AirTags) and the compound tag network were dropped from the plan
 on 18 November 2026: the owner wants location sharing only.
@@ -231,6 +231,17 @@ push, because the other phones are usually closed.
 - `GET /api/location/history?userId=…&date=YYYY-MM-DD`, only for someone who shares with you in a Circle.
 - `DELETE /api/location/history`: delete my own history.
 - A day's path on the map, and stops made from the place events.
+
+**As built (7 December 2026)**, it differs from the lines above:
+
+- Not every point is kept. The backend keeps **stops** (10 minutes within 150 m) and the **rides** between them,
+  each ride with its way. A ride ends where the person then stayed 10 minutes: the owner's rule.
+- `location_history` holds one sealed row per stop or ride; `location_tracks` holds where each person's tracking
+  stands. Old rows are deleted as new points arrive, not by the hourly upkeep.
+- The route is `GET /api/circles/:id/members/:userId/history?from=&to=` (times in ms), so the Circle decides who
+  may read. A Circle sees a member's history only since they turned sharing on there.
+- Stops do not come from place events: a stop inside a saved place is named after it in the app.
+- History is deleted when the person shares in no Circle any more.
 
 ## 8. Store and legal steps
 

@@ -30,7 +30,7 @@ Park-Lane_Mobile_app/
 │       ├── components/             UI every screen may use (no business logic)
 │       │   ├── common/             primitives: AppText, AppButton, AppInput, GlassSurface, AppIcon, QrScanner …
 │       │   ├── ui/                 composed pieces: NeonPanel, Panel, PanelHeading, StatusChip, FilterChip, AppMenu, SelectableCard, Controls, ListRow …
-│       │   ├── layout/             page structure: ScreenWrapper, PageHeader, BottomBar, InnerScreenFrame, ParkingFrame, ResponsiveColumns …
+│       │   ├── layout/             page structure: ScreenWrapper, PageHeader, BottomBar, BottomSheet, InnerScreenFrame, ParkingFrame, ResponsiveColumns …
 │       │   ├── feedback/           Notice, LoadingState, ErrorNotice
 │       │   └── forms/              formMetrics, FormSubmitButton
 │       ├── features/<domain>/      everything one domain needs
@@ -104,7 +104,7 @@ screen ──► feature hook ──► feature service ──► lib/http (fetc
 | Parking demo | `ParkingScreen`, `ReserveParkingScreen`, `ReservationDetailsScreen`, `ReservationHistoryScreen`, `ParkingMapScreen`, `ChargingSessionScreen`, `GuestPassScreen`, `SecurityConsoleScreen`, `DemoControlsScreen` | `features/parking` (see [PARKING_DEMO.md](PARKING_DEMO.md)) |
 | Smart home (EMS backend) | `SmartHomeScreen`, `EmsDevicesScreen`, `DeviceDetailScreen`, `ConnectAccountScreen` | `features/ems`, `features/home`; backend `routes/home.ts`, `routes/accounts.ts`, `ha/` |
 | Household (who shares the apartment, family invites, joining with a code or link) | `HouseholdScreen` | `features/unit` (`useUnit`, `useUnitInvites`, `useInviteLinks`, `pendingInvite`); backend `routes/unit.ts`, `ems/membership.ts`, the public invite page `public/join.*` |
-| Family Circle (location, speed and battery sharing, like Life360; Circles joined by code, not tied to a unit; saved places with arriving and leaving alerts) | `CircleScreen` (Home's "Family Circle" tile) | `features/circles` (`useCircles`, `useCircleInvites`, `useLocationSharing`, the background task `services/backgroundTask.ts` imported first in `index.ts`, `CircleMap`, `CirclesProvider`); backend `routes/circles.ts`, `circles/` (see [FAMILY_CIRCLE.md](FAMILY_CIRCLE.md)) |
+| Family Circle (location, speed and battery sharing, like Life360; Circles joined by code, not tied to a unit; saved places with arriving and leaving alerts; location history as stops and rides) | `CircleScreen` (Home's "Family Circle" tile; on phones a full-screen map under `components/layout/BottomSheet`) | `features/circles` (`useCircles`, `useCircleInvites`, `useLocationSharing`, `useMemberHistory`, the background task `services/backgroundTask.ts` imported first in `index.ts`, `CircleMap`, `CirclesProvider`); backend `routes/circles.ts`, `circles/` (see [FAMILY_CIRCLE.md](FAMILY_CIRCLE.md)) |
 | Smart home (CUBE gateway) | `GatewaySetupScreen`, `AddDeviceScreen`, `AddDeviceMethodScreen`, `DeviceDiscoveryScreen`, `DeviceProvisioningScreen`, `DeviceSetupScreen`, `AcControlScreen` | `features/gateway`, `features/provisioning`; `gateway/`; backend `gateway/` (the assistant's path to the unit's gateway) |
 | LG pairing | `LgPairingScreen` | `features/lg` |
 | Health Passport | `HealthPassportScreen`, `HealthOnboardingScreen`, `HealthProfileScreen`, `HealthRecordsScreen`, `HealthDocumentScreen`, `HealthUploadScreen`, `HealthReviewScreen`, `HealthItemFormScreen`, `HealthSummaryScreen`, `HealthSettingsScreen`, `HealthConsultationScreen` | `features/health`; backend `routes/health.ts`, `health/` (see [HEALTH_PASSPORT.md](HEALTH_PASSPORT.md)) |
