@@ -11,6 +11,7 @@ import { trimmedText } from '../lib/text.ts';
 import * as invites from '../repositories/circleInvites.ts';
 import * as circles from '../repositories/circles.ts';
 import { findMemberLocations } from '../repositories/memberLocations.ts';
+import { hereSinceOf } from './history.ts';
 import { positionOf } from './location.ts';
 import { createPlace, markInside, presentPlaces, removePlace as dropPlace } from './places.ts';
 
@@ -64,7 +65,9 @@ const tellMembers = (circleId: string, extra: readonly string[] = []) =>
 /** The Circle as `viewerId` sees it: everyone in it, with positions only of those who share here. */
 function present(circle: circles.CircleRow, viewerId: string): Circle {
   const members = circles.listMembers(circle.id);
-  const positions = findMemberLocations(members.filter((member) => member.sharing).map((member) => member.userId));
+  const sharingIds = members.filter((member) => member.sharing).map((member) => member.userId);
+  const positions = findMemberLocations(sharingIds);
+  const hereSince = hereSinceOf(sharingIds);
   const me = members.find((member) => member.userId === viewerId);
   return {
     id: circle.id,
@@ -72,7 +75,12 @@ function present(circle: circles.CircleRow, viewerId: string): Circle {
     role: me?.role ?? 'member',
     sharing: me?.sharing ?? false,
     members: members.map((member) => {
-      const { location, battery } = member.sharing ? positionOf(member.userId, positions.get(member.userId)) : { location: null, battery: null };
+      // "Here since" never reaches back before they began sharing in this Circle.
+      const since = hereSince.get(member.userId);
+      const shown = member.sharing
+        ? positionOf(member.userId, positions.get(member.userId), since === undefined ? null : Math.max(since, member.sharingSince ?? since))
+        : { location: null, battery: null, hereSince: null };
+      const { location, battery } = shown;
       return {
         userId: member.userId,
         name: member.name,
@@ -82,6 +90,7 @@ function present(circle: circles.CircleRow, viewerId: string): Circle {
         sharing: member.sharing,
         location,
         battery,
+        hereSince: shown.hereSince ?? null,
       };
     }),
     places: presentPlaces(circle.id, me),
@@ -130,12 +139,12 @@ export function deleteCircle(user: User, circleId: string): { deleted: true } {
 }
 
 /** Turns the signed-in person's own sharing in the Circle on or off. */
-export function setSharing(user: User, circleId: string, sharingInput: unknown): Circle {
+export function setSharing(user: User, circleId: string, sharingInput: unknown, now = Date.now()): Circle {
   if (typeof sharingInput !== 'boolean') {
     throw new ApiError('bad_request', 'Say whether to share: true or false.');
   }
   membership(user, circleId);
-  circles.setSharing(circleId, user.id, sharingInput);
+  circles.setSharing(circleId, user.id, sharingInput, now);
   tellMembers(circleId);
   return circleFor(user, circleId);
 }

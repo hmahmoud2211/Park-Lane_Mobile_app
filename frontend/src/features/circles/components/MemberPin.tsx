@@ -45,7 +45,7 @@ export function MemberPin({ member, places = NO_PLACES, nowMs }: MemberPinProps)
     ? ([theme.colors.cardStrokeFrom, theme.colors.cardStrokeTo] as const)
     : ([theme.colors.frameGradientStart, theme.colors.frameGradientEnd] as const);
   const name = member.you ? `${member.name} (you)` : member.name;
-  const seen = member.location ? memberStatusLine(member.location, places, nowMs) : '';
+  const seen = member.location ? memberStatusLine(member.location, places, nowMs, member.hereSince) : '';
   const battery = member.battery ? batteryMark(theme, member.battery) : null;
 
   return (

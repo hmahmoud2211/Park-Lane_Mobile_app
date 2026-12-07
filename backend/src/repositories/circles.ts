@@ -17,6 +17,8 @@ export interface CircleMemberRow {
   name: string;
   role: CircleRole;
   sharing: boolean;
+  /** When they last turned sharing on here, ms; null while not sharing. The Circle sees their history from then. */
+  sharingSince: number | null;
   joinedAt: string;
 }
 
@@ -26,6 +28,7 @@ interface RawMember {
   name: string | null;
   role: string;
   sharing: number;
+  sharing_since: number | null;
   joined_at: string;
 }
 
@@ -35,10 +38,11 @@ const toMember = (row: RawMember): CircleMemberRow => ({
   name: row.name ?? '',
   role: row.role === 'owner' ? 'owner' : 'member',
   sharing: Number(row.sharing) === 1,
+  sharingSince: row.sharing_since === null ? null : Number(row.sharing_since),
   joinedAt: row.joined_at,
 });
 
-const MEMBER_COLUMNS = 'm.circle_id, m.user_id, users.name, m.role, m.sharing, m.joined_at';
+const MEMBER_COLUMNS = 'm.circle_id, m.user_id, users.name, m.role, m.sharing, m.sharing_since, m.joined_at';
 
 export function insertCircle(circle: CircleRow): void {
   db().prepare('INSERT INTO circles (id, name, created_by, created_at) VALUES (?, ?, ?, ?)').run(circle.id, circle.name, circle.createdBy, circle.createdAt);
@@ -114,8 +118,22 @@ export function setMemberRole(circleId: string, userId: string, role: CircleRole
   db().prepare('UPDATE circle_members SET role = ? WHERE circle_id = ? AND user_id = ?').run(role, circleId, userId);
 }
 
-export function setSharing(circleId: string, userId: string, sharing: boolean): void {
-  db().prepare('UPDATE circle_members SET sharing = ? WHERE circle_id = ? AND user_id = ?').run(sharing ? 1 : 0, circleId, userId);
+/** Turning sharing on notes when (`now`, ms); saying "on" again while it is on keeps the first moment. */
+export function setSharing(circleId: string, userId: string, sharing: boolean, now: number): void {
+  db()
+    .prepare(
+      `UPDATE circle_members SET sharing_since = CASE WHEN ? = 0 THEN NULL WHEN sharing = 1 AND sharing_since IS NOT NULL THEN sharing_since ELSE ? END,
+         sharing = ? WHERE circle_id = ? AND user_id = ?`,
+    )
+    .run(sharing ? 1 : 0, now, sharing ? 1 : 0, circleId, userId);
+}
+
+/** The latest moment the person turned sharing on, over the Circles where they share (ms), or null when nowhere. */
+export function latestSharingSince(userId: string): number | null {
+  const row = db().prepare('SELECT MAX(sharing_since) AS since FROM circle_members WHERE user_id = ? AND sharing = 1').get(userId) as
+    | { since: number | null }
+    | undefined;
+  return row?.since === null || row?.since === undefined ? null : Number(row.since);
 }
 
 /** Whether the person shares in at least one Circle. */

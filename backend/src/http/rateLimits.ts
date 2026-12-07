@@ -25,6 +25,7 @@ export const RATE_LIMITS = {
   'location-report': { max: 40, windowMs: 60_000 },
   /** An open map repeats its watch about every 30 seconds. */
   'location-watch': { max: 10, windowMs: 60_000 },
+  'location-history': { max: 60, windowMs: 60_000 },
   'location-token': { max: 10, windowMs: 60_000 },
   'health-upload': { max: 20, windowMs: 3_600_000 },
   'health-summary': { max: 30, windowMs: 3_600_000 },

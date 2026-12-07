@@ -414,6 +414,15 @@ export const colors = {
   circleDraftStroke: 'rgba(255, 200, 97, 0.90)',
   /** The name tag under a pin: `backgroundDeep`, nearly opaque so it reads over streets. */
   circlePinTag: 'rgba(0, 17, 44, 0.88)',
+  /** A ride from someone's history, drawn on the map: the frame's cyan over a dark edge, so it reads on any road. */
+  circleTrail: palette.electricCyan,
+  circleTrailEdge: 'rgba(0, 17, 44, 0.90)',
+  /**
+   * A sheet drawn up over a map (components/layout/BottomSheet): `deepNavy`, nearly opaque, since a map behind
+   * cannot be blurred the way the page photo is; its grab handle is `textAccentSoft`, dimmed.
+   */
+  sheetFill: 'rgba(7, 27, 68, 0.96)',
+  sheetHandle: 'rgba(169, 200, 255, 0.55)',
   /** The QR's quiet zone must be light for scanners. */
   qrBackground: palette.white,
   qrForeground: palette.deepNavy,

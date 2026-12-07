@@ -6,13 +6,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
-import type { Circle, CircleInvite, CircleInvitePreview, LiveWatch, LocationReportResult, LocationToken, OpenCircleInvite } from '../../shared/contracts/circles.ts';
+import type {
+  Circle,
+  CircleInvite,
+  CircleInvitePreview,
+  LiveWatch,
+  LocationHistory,
+  LocationReportResult,
+  LocationToken,
+  OpenCircleInvite,
+} from '../../shared/contracts/circles.ts';
 import type { NotificationPage } from '../../shared/contracts/notifications.ts';
 
 /**
  * Family Circle: making Circles, invite codes (also for people outside any unit), each member's own sharing, what
  * others may see, location reports and their checks, the background task's narrow token, leaving and removal,
- * account deletion, a point's speed, and saved places with their "arrived" and "left" alerts.
+ * account deletion, a point's speed, saved places with their "arrived" and "left" alerts, and location history:
+ * rides that end where the person then stays ten minutes, and the stops between them.
  */
 
 async function freePort(): Promise<number> {
@@ -514,5 +524,184 @@ describe('saved places', () => {
     await report(northOfSchool(10));
     assert.equal(insideNow(son.id), 1);
     assert.deepEqual(await alertsOf(father.token), ['Son left School', 'Son arrived at School']);
+  });
+});
+
+const HOME = { lat: 30.02, lng: 31.3 };
+const METRES_PER_DEGREE = 111_320;
+/** Someone's day, told in minutes before `t0`: positions north of home, and what the history then says. */
+function day(t0 = Date.now()) {
+  // `|| 0` turns the -0 of a time a moment after t0 into 0.
+  const minutesAgo = (iso: string | null) => (iso === null ? null : Math.round((t0 - Date.parse(iso)) / 60_000) || 0);
+  return {
+    t0,
+    /** A position this many metres north of home, taken this many minutes ago. */
+    at: (metres: number, minutes: number, speedMps?: number, accuracyM = 15) => ({
+      lat: HOME.lat + metres / METRES_PER_DEGREE,
+      lng: HOME.lng,
+      accuracyM,
+      at: new Date(t0 - minutes * 60_000).toISOString(),
+      ...(speedMps === undefined ? {} : { speedMps }),
+    }),
+    /** Newest first: ['stay', arrived, left, metres north of home] or ['trip', started, ended, metres travelled], times in minutes ago. */
+    brief: (history: LocationHistory) =>
+      history.entries.map((entry) =>
+        entry.kind === 'stay'
+          ? ['stay', minutesAgo(entry.arrivedAt), minutesAgo(entry.leftAt), Math.round(((entry.lat - HOME.lat) * METRES_PER_DEGREE) / 10) * 10]
+          : ['trip', minutesAgo(entry.startedAt), minutesAgo(entry.endedAt), Math.round(entry.distanceM / 10) * 10],
+      ),
+    minutesAgo,
+  };
+}
+const historyOf = (token: string, circleId: string, userId: string, query = '') =>
+  api<LocationHistory>('GET', `/api/circles/${circleId}/members/${userId}/history${query}`, { token });
+const historyRows = (userId: string) => Number((db().prepare('SELECT COUNT(*) AS n FROM location_history WHERE user_id = ?').get(userId) as { n: number }).n);
+/** As if the person had turned sharing on this long ago: a Circle sees their history only from that moment. */
+const sharingSince = (userId: string, ms: number) => db().prepare('UPDATE circle_members SET sharing_since = ? WHERE user_id = ?').run(ms, userId);
+
+describe('location history', () => {
+  /** A son who shares, and a way to send his positions. */
+  async function sharingFamily() {
+    const { father, son, circle } = await family();
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: true } }));
+    const report = async (...points: object[]) => ok(await api('POST', '/api/location/report', { token: son.token, body: { points, battery: null } }));
+    return { father, son, circle, report };
+  }
+
+  test('a ride ends where the person then stays ten minutes, with the stops either side of it', async () => {
+    const { father, son, circle, report } = await sharingFamily();
+    const { at, brief, minutesAgo, t0 } = day();
+
+    // At home for a while.
+    await report(at(0, 120), at(10, 105));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [['stay', 120, null, 0]]);
+
+    // Setting off, and the way there in one report, as a phone without signal sends it later. Then two more
+    // positions at the far end, 4 and 14 minutes after getting there: the second makes it a stop.
+    await report(at(400, 90, 8), at(1200, 88, 14), at(2400, 86, 16), at(3000, 84, 5));
+    await report(at(3020, 80));
+    assert.equal(historyRows(son.id), 2);
+    await report(at(3010, 70));
+    assert.equal(historyRows(son.id), 3);
+    const own = ok(await historyOf(son.token, circle.id, son.id));
+    assert.deepEqual(brief(own), [
+      ['stay', 84, null, 3000],
+      ['trip', 90, 84, 3000],
+      ['stay', 120, 90, 0],
+    ]);
+    assert.equal(own.keptDays, 30);
+    const trip = own.entries[1];
+    assert.ok(trip.kind === 'trip');
+    assert.equal(trip.maxSpeedMps, 16);
+    assert.deepEqual(trip.from, HOME);
+    assert.deepEqual(trip.path[0], [HOME.lat, HOME.lng]);
+    assert.ok(trip.path.length >= 4 && Math.abs(trip.path[trip.path.length - 1][0] - trip.to!.lat) < 1e-5, 'the path runs from home to where it ended');
+
+    // Sealed at rest, like positions.
+    const stored = db().prepare('SELECT detail FROM location_history WHERE user_id = ?').all(son.id) as { detail: string }[];
+    assert.equal(stored.length, 3);
+    assert.ok(stored.every((row) => !/30\.0|31\.3/.test(row.detail)));
+
+    // The father sees only what happened since the son began sharing: the stop he is at, from that moment.
+    assert.deepEqual(brief(ok(await historyOf(father.token, circle.id, son.id))), [['stay', 0, null, 3000]]);
+    assert.equal(minutesAgo((await circleOf(father.token, circle.id))?.members.find((member) => member.userId === son.id)?.hereSince ?? null), 0);
+    // Had the son been sharing all morning, the father would see all of it, and since when he has been there.
+    sharingSince(son.id, t0 - 6 * 3600_000);
+    assert.deepEqual(brief(ok(await historyOf(father.token, circle.id, son.id))), brief(own));
+    assert.equal(minutesAgo((await circleOf(father.token, circle.id))?.members.find((member) => member.userId === son.id)?.hereSince ?? null), 84);
+
+    // A window of time picks the entries that touch it.
+    assert.deepEqual(brief(ok(await historyOf(father.token, circle.id, son.id, `?from=${t0 - 130 * 60_000}&to=${t0 - 100 * 60_000}`))), [['stay', 120, 90, 0]]);
+    assert.equal((await historyOf(father.token, circle.id, son.id, '?from=yesterday')).status, 400);
+  });
+
+  test('ten quiet minutes end a ride as well, since a phone standing still sends nothing', async () => {
+    const { son, circle, report } = await sharingFamily();
+    const { at, brief } = day();
+
+    await report(at(0, 60), at(0, 45));
+    // Arrived 26 minutes ago and silent since: the ride has ended there, although no row says so yet.
+    await report(at(500, 30, 10), at(2000, 28, 12), at(2600, 26, 3));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [
+      ['stay', 26, null, 2600],
+      ['trip', 30, 26, 2600],
+      ['stay', 60, 30, 0],
+    ]);
+    assert.equal(historyRows(son.id), 2);
+
+    // Moving on saves that stop with the time it ended, and starts the next ride.
+    await report(at(3200, 1, 9));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [
+      ['trip', 1, null, 600],
+      ['stay', 26, 1, 2600],
+      ['trip', 30, 26, 2600],
+      ['stay', 60, 30, 0],
+    ]);
+  });
+
+  test('a short stop does not end a ride, and a rough position does not start one', async () => {
+    const { son, circle, report } = await sharingFamily();
+    const { at, brief } = day();
+
+    await report(at(0, 60), at(0, 45));
+    // A position 900 m off that is only good to 400 m says nothing about having moved.
+    await report(at(900, 40, undefined, 400));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [['stay', 60, null, 0]]);
+
+    // Five minutes at a traffic light, then on: one ride.
+    await report(at(500, 20, 10), at(1500, 18, 12), at(1520, 13), at(2500, 11, 12), at(4000, 9, 15));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [
+      ['trip', 20, null, 4000],
+      ['stay', 60, 20, 0],
+    ]);
+  });
+
+  test('a position that jumps away and back is not a ride: the stop goes on', async () => {
+    const { son, circle, report } = await sharingFamily();
+    const { at, brief } = day();
+
+    await report(at(0, 90), at(5, 75));
+    // One position 400 m off: for now it looks as if they went there.
+    await report(at(400, 60));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [
+      ['stay', 60, null, 400],
+      ['trip', 60, 60, 400],
+      ['stay', 90, 60, 0],
+    ]);
+    // The next ones are back home: they never left.
+    await report(at(20, 58), at(10, 40));
+    assert.deepEqual(brief(ok(await historyOf(son.token, circle.id, son.id))), [['stay', 90, null, 0]]);
+    assert.equal(historyRows(son.id), 1);
+  });
+
+  test('history is for the Circle only, and goes when the person stops sharing or asks', async () => {
+    const { father, son, circle, report } = await sharingFamily();
+    const outsider = await person('Outsider');
+    const { at, brief, t0 } = day();
+    sharingSince(son.id, t0 - 6 * 3600_000);
+    await report(at(0, 60), at(0, 45), at(600, 30, 10), at(2000, 28, 12), at(2010, 15));
+    assert.equal(brief(ok(await historyOf(father.token, circle.id, son.id))).length, 3);
+
+    assert.equal((await historyOf(outsider.token, circle.id, son.id)).status, 404);
+    assert.equal((await historyOf(father.token, circle.id, outsider.id)).status, 404);
+    assert.equal((await api('GET', `/api/circles/${circle.id}/members/${son.id}/history`)).status, 401);
+    // The father does not share, so there is nothing of his to see.
+    assert.deepEqual(ok(await historyOf(son.token, circle.id, father.id)).entries, []);
+
+    // The son forgets his own history; it starts again with his next position.
+    assert.deepEqual(ok(await api('DELETE', '/api/location/history', { token: son.token })), { deleted: true });
+    assert.equal(historyRows(son.id), 0);
+    assert.deepEqual(ok(await historyOf(father.token, circle.id, son.id)).entries, []);
+    await report(at(2000, 0));
+    assert.equal(historyRows(son.id), 1);
+    // One position is not a ride yet: nothing to show until he has stayed or gone somewhere.
+    assert.deepEqual(ok(await historyOf(son.token, circle.id, son.id)).entries, []);
+
+    // Turning sharing off everywhere deletes it, like the position.
+    ok(await api('PUT', `/api/circles/${circle.id}/sharing`, { token: son.token, body: { sharing: false } }));
+    assert.equal(historyRows(son.id), 0);
+    assert.equal(Number((db().prepare('SELECT COUNT(*) AS n FROM location_tracks WHERE user_id = ?').get(son.id) as { n: number }).n), 0);
+    assert.deepEqual(ok(await historyOf(father.token, circle.id, son.id)).entries, []);
+    assert.deepEqual(ok(await historyOf(son.token, circle.id, son.id)).entries, []);
   });
 });

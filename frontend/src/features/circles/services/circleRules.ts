@@ -188,13 +188,44 @@ export function speedLabel(location: LocationPoint, nowMs: number = Date.now()):
   return `${Math.round(speed * 3.6)} km/h`;
 }
 
+/** Someone counts as stopped once they have been around one spot this long (the backend ends a ride by the same rule). */
+export const STOPPED_AFTER_MS = 10 * 60_000;
+
+/** "25 min", "2 h 51 min", "3 h", "2 d 4 h": how long something took or has lasted. */
+export function durationLabel(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
+}
+
 /**
- * The line under a name on the map: where they are if it is a saved place, how fast they are going if they are
- * moving, and when they were last seen. "At School · Just now", "42 km/h · Just now", "5 min ago".
+ * How long someone has been where they are, "2 h 51 min", or null while they are on the move, have only just got
+ * there, or the backend does not say (`hereSince`).
  */
-export function memberStatusLine(location: LocationPoint, places: readonly CirclePlace[], nowMs: number = Date.now()): string {
+export function hereForLabel(hereSince: string | null | undefined, nowMs: number = Date.now()): string | null {
+  const ms = hereSince ? nowMs - Date.parse(hereSince) : Number.NaN;
+  return Number.isFinite(ms) && ms >= STOPPED_AFTER_MS ? durationLabel(ms) : null;
+}
+
+/**
+ * The line under a name on the map. Stopped somewhere: "At School for 2 h 51 min", or "Here for 2 h 51 min".
+ * Otherwise where they are if it is a saved place, how fast they are going if they are moving, and when they were
+ * last seen: "At School · Just now", "42 km/h · Just now", "5 min ago".
+ */
+export function memberStatusLine(
+  location: LocationPoint,
+  places: readonly CirclePlace[],
+  nowMs: number = Date.now(),
+  hereSince?: string | null,
+): string {
   const place = placeAt(location, places);
-  return [place ? `At ${place.name}` : null, speedLabel(location, nowMs), lastSeenLabel(location.at, nowMs)].filter(Boolean).join(' · ');
+  const speed = speedLabel(location, nowMs);
+  const hereFor = speed ? null : hereForLabel(hereSince, nowMs);
+  if (hereFor) return place ? `At ${place.name} for ${hereFor}` : `Here for ${hereFor}`;
+  return [place ? `At ${place.name}` : null, speed, lastSeenLabel(location.at, nowMs)].filter(Boolean).join(' · ');
 }
 
 /** Further than this (about 2 km) a pin jumps instead of sliding: it was off for a while, not moving. */
@@ -216,7 +247,9 @@ export function withPosition(circles: readonly Circle[], position: MemberPositio
   return circles.map((circle) => ({
     ...circle,
     members: circle.members.map((member) =>
-      member.userId === position.userId && member.sharing ? { ...member, location: position.location, battery: position.battery } : member,
+      member.userId === position.userId && member.sharing
+        ? { ...member, location: position.location, battery: position.battery, hereSince: position.hereSince ?? null }
+        : member,
     ),
   }));
 }

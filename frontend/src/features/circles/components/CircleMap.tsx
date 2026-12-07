@@ -1,22 +1,7 @@
-import type { StyleProp, ViewStyle } from 'react-native';
-
 import { isMapEngineAvailable } from '../services/mapEngine';
-import type { RoundArea } from '../services/circleRules';
-import type { CircleMember, CirclePlace } from '../types';
+import type { CircleMapProps } from './CircleMap.types';
 
-export interface CircleMapProps {
-  /** Members with a position; others are left off. */
-  members: readonly CircleMember[];
-  /** The Circle's saved places, drawn as round areas with their names. */
-  places?: readonly CirclePlace[];
-  /** A place being made: where it would be and how big, with the words for its tag. Drawn apart from saved places. */
-  draft?: (RoundArea & { label: string }) | null;
-  /** Someone pressed and held the map: the spot under their finger. */
-  onPickSpot?: (spot: { lat: number; lng: number }) => void;
-  /** A finger went down on the map, or the last one came off: the page behind holds still meanwhile. */
-  onTouchingChange?: (touching: boolean) => void;
-  style?: StyleProp<ViewStyle>;
-}
+export type { CircleMapProps, MapFocus, MapHighlight } from './CircleMap.types';
 
 /**
  * Whether this app can draw the Circle map: every iPhone and Android build, since MapLibre needs no key. Not Expo
@@ -27,7 +12,8 @@ export const circleMapAvailable = isMapEngineAvailable();
 /**
  * A Circle's members as pins on our own map of Egypt (docs/FAMILY_CIRCLE.md), the same on iPhone and Android. The
  * map opens on everyone, leaning back so buildings stand up; pins slide as positions arrive, each with a faint disc
- * showing how exact its position is. Saved places are round areas under the pins.
+ * showing how exact its position is. Saved places are round areas under the pins, and a ride from someone's history
+ * is a line.
  */
 export function CircleMap(props: CircleMapProps) {
   if (!circleMapAvailable) return null;

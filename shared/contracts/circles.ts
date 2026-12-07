@@ -66,6 +66,60 @@ export interface MemberPosition {
   userId: string;
   location: LocationPoint | null;
   battery: BatteryInfo | null;
+  /**
+   * ISO time since when the person has been around where they are now (within about 150 m). It moves forward with
+   * every position while they travel; once it is 10 minutes old they count as stopped there ("here for 2 h").
+   * Null or left out when unknown, and by backends from before location history.
+   */
+  hereSince?: string | null;
+}
+
+/** A spot on the map, in degrees. */
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** Somewhere a person stopped for 10 minutes or more. */
+export interface HistoryStay extends LatLng {
+  kind: 'stay';
+  id: string;
+  /** ISO time they got there. */
+  arrivedAt: string;
+  /** ISO time they left; null while they are still there. */
+  leftAt: string | null;
+}
+
+/** A ride or walk from one stop to the next. It ends where the person then stays for 10 minutes. */
+export interface HistoryTrip {
+  kind: 'trip';
+  id: string;
+  /** ISO time they set off. */
+  startedAt: string;
+  /** ISO time they got to where they then stayed; null while they are still on the way. */
+  endedAt: string | null;
+  from: LatLng;
+  /** Where it ended; null while they are still on the way. */
+  to: LatLng | null;
+  /** Metres travelled along the way. */
+  distanceM: number;
+  /** The fastest the phone reported on the way, in metres per second; null when it reported no speed. */
+  maxSpeedMps: number | null;
+  /** The way taken, from start to end: `[lat, lng]` about every 40 m (thinned on long rides). */
+  path: [lat: number, lng: number][];
+}
+
+export type HistoryEntry = HistoryStay | HistoryTrip;
+
+/**
+ * GET /api/circles/:id/members/:userId/history?from=<ms>&to=<ms>: where a member has been between two times
+ * (milliseconds since the epoch), newest first. Anyone in the Circle may ask about a member who shares in it, and
+ * sees only what happened since that member turned sharing on there; a person sees all of their own.
+ */
+export interface LocationHistory {
+  entries: HistoryEntry[];
+  /** How many days of history the backend keeps. */
+  keptDays: number;
 }
 
 export interface CircleMember extends MemberPosition {

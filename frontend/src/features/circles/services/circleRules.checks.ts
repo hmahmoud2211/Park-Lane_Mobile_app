@@ -1,12 +1,14 @@
 /**
  * Behaviour checks for showing a Family Circle: "last seen" wording, battery chips, speed, saved places, the map's
  * opening camera, live position updates reaching only Circles where the person shares, and the map itself: pins'
- * initials, accuracy halos, place areas and the MapLibre style built for our map server, flat and in 3D.
+ * initials, accuracy halos, place areas and the MapLibre style built for our map server, flat and in 3D. Also how
+ * long someone has been where they are, and their history (historyRules.ts): the day looked at, a ride's wording,
+ * and its line on the map.
  *
  *   npm run check:circles
  */
 
-import type { Circle, CircleMember, CirclePlace } from '../types';
+import type { Circle, CircleMember, CirclePlace, HistoryTrip } from '../types';
 import { colors } from '../../../theme/colors';
 import {
   accuracyHalos,
@@ -15,7 +17,9 @@ import {
   boundsFor,
   cameraFor,
   circleInviteMessage,
+  durationLabel,
   glideStep,
+  hereForLabel,
   lastSeenLabel,
   memberInitials,
   memberState,
@@ -27,6 +31,7 @@ import {
   speedLabel,
   withPosition,
 } from './circleRules';
+import { daysBack, distanceLabel, dotsOf, entrySpan, historyDay, stayPlace, trailBounds, trailOf, tripFigures, tripKind } from './historyRules';
 import { circleMapStyle, parkLaneFlavor } from './mapStyle';
 
 const NOW = Date.parse('2026-11-18T12:00:00.000Z');
@@ -63,6 +68,23 @@ const place = (id: string, name: string, lat: number, lng: number, radiusM: numb
   addedBy: 'Mona',
   createdAt: '2026-11-01T10:00:00.000Z',
   removable: true,
+});
+
+/** A ride from someone's history that began half an hour ago and took `minutes`, along a short bent way. */
+const trip = (fields: { distanceM: number; maxSpeedMps: number | null; minutes: number }): HistoryTrip => ({
+  kind: 'trip',
+  id: 't1',
+  startedAt: ago(30 * 60_000),
+  endedAt: ago((30 - fields.minutes) * 60_000),
+  from: { lat: 30.0, lng: 31.2 },
+  to: { lat: 30.0, lng: 31.22 },
+  distanceM: fields.distanceM,
+  maxSpeedMps: fields.maxSpeedMps,
+  path: [
+    [30.0, 31.2],
+    [30.01, 31.21],
+    [30.0, 31.22],
+  ],
 });
 
 const checks: [string, () => void][] = [
@@ -286,6 +308,102 @@ const checks: [string, () => void][] = [
         'every corner 250 m from the centre',
       );
       equal(placeAreas([]).features, [], 'no places, nothing drawn');
+    },
+  ],
+  [
+    'how long someone has been somewhere is said in minutes, hours and days, and only once they have stopped',
+    () => {
+      equal(durationLabel(25 * 60_000), '25 min', 'minutes');
+      equal(durationLabel(171 * 60_000), '2 h 51 min', 'hours and minutes');
+      equal(durationLabel(180 * 60_000), '3 h', 'whole hours');
+      equal(durationLabel(52 * 3_600_000), '2 d 4 h', 'days');
+      equal(durationLabel(10_000), '1 min', 'never less than a minute');
+      equal(hereForLabel(ago(171 * 60_000), NOW), '2 h 51 min', 'stopped');
+      equal(hereForLabel(ago(4 * 60_000), NOW), null, 'only just got there');
+      equal(hereForLabel(null, NOW), null, 'the backend does not say');
+      equal(hereForLabel(undefined, NOW), null, 'an older backend');
+    },
+  ],
+  [
+    'the line under a pin says how long someone has been there once they have stopped, but never while they move',
+    () => {
+      const school = place('school', 'School', 30.0, 31.2, 150);
+      const here = { lat: 30.0, lng: 31.2, accuracyM: 10 };
+      const since = ago(171 * 60_000);
+      equal(memberStatusLine({ ...here, at: ago(10_000), speedMps: 0 }, [school], NOW, since), 'At School for 2 h 51 min', 'at a saved place');
+      equal(memberStatusLine({ ...here, lat: 30.1, at: ago(10_000) }, [school], NOW, since), 'Here for 2 h 51 min', 'anywhere else');
+      equal(memberStatusLine({ ...here, at: ago(10_000), speedMps: 11.7 }, [school], NOW, since), 'At School · 42 km/h · Just now', 'moving');
+      equal(memberStatusLine({ ...here, at: ago(10_000) }, [school], NOW, ago(60_000)), 'At School · Just now', 'only just arrived');
+    },
+  ],
+  [
+    'a live position carries how long the person has been there',
+    () => {
+      const family = circle('family', [member('son', { sharing: true })]);
+      const location = { lat: 30.05, lng: 31.23, accuracyM: 12, at: ago(0) };
+      const since = ago(20 * 60_000);
+      const [withSince] = withPosition([family], { userId: 'son', location, battery: null, hereSince: since });
+      equal(withSince.members[0].hereSince, since, 'kept');
+      const [without] = withPosition([withSince], { userId: 'son', location, battery: null });
+      equal(without.members[0].hereSince, null, 'an older backend says nothing: the old time is not kept');
+    },
+  ],
+  [
+    'the history day is this phone’s own day: today stops at now, earlier days are whole',
+    () => {
+      const today = historyDay(0, NOW);
+      equal(today.label, 'Today', 'today');
+      equal(today.to, NOW, 'today ends now');
+      equal(today.from <= NOW && NOW - today.from < 24 * 3_600_000, true, 'today began less than a day ago');
+      const yesterday = historyDay(1, NOW);
+      equal(yesterday.label, 'Yesterday', 'yesterday');
+      equal(yesterday.to, today.from - 1, 'yesterday ends where today begins');
+      equal(historyDay(3, NOW).label === 'Today' || historyDay(3, NOW).label === 'Yesterday', false, 'earlier days are named by their date');
+      equal(daysBack(30), 29, 'thirty days kept: today and twenty-nine before it');
+      equal(daysBack(0), 0, 'never before today');
+    },
+  ],
+  [
+    'a ride reads as a ride or a walk by its speed, with how far it went and how fast at most',
+    () => {
+      const drive = trip({ distanceM: 12_400, maxSpeedMps: 22.2, minutes: 25 });
+      const walk = trip({ distanceM: 850, maxSpeedMps: 1.6, minutes: 12 });
+      const noSpeed = trip({ distanceM: 6_000, maxSpeedMps: null, minutes: 15 });
+      equal(tripKind(drive, NOW), 'drive', 'fast at its fastest');
+      equal(tripKind(walk, NOW), 'walk', 'slow throughout');
+      equal(tripKind(noSpeed, NOW), 'drive', 'no speed from the phone: the average tells');
+      equal(tripFigures(drive), '12 km · up to 80 km/h', 'far and fast');
+      equal(tripFigures(walk), '850 m · up to 6 km/h', 'short');
+      equal(tripFigures(noSpeed), '6.0 km', 'no speed is left out');
+      equal(distanceLabel(20), '50 m', 'never less than 50 m');
+      equal(distanceLabel(3_449), '3.4 km', 'one decimal under ten kilometres');
+    },
+  ],
+  [
+    'a ride still going on lasts until now, a finished one until its end; a stop is named by the saved place it was at',
+    () => {
+      const school = place('school', 'School', 30.0, 31.2, 150);
+      const going = { ...trip({ distanceM: 2_000, maxSpeedMps: 10, minutes: 5 }), endedAt: null, to: null };
+      equal(entrySpan(going, NOW), { from: NOW - 30 * 60_000, to: NOW, ongoing: true }, 'still going');
+      const atSchool = { kind: 'stay' as const, id: 's1', lat: 30.0, lng: 31.2, arrivedAt: ago(3 * 3_600_000), leftAt: ago(3_600_000) };
+      equal(entrySpan(atSchool, NOW), { from: NOW - 3 * 3_600_000, to: NOW - 3_600_000, ongoing: false }, 'finished');
+      equal(stayPlace(atSchool, [school])?.name, 'School', 'at a saved place');
+      equal(stayPlace({ ...atSchool, lat: 30.1 }, [school]), null, 'somewhere without a name');
+    },
+  ],
+  [
+    'a ride is drawn as a line with a dot at each end, and the map is fitted to its box',
+    () => {
+      const ride = trip({ distanceM: 2_000, maxSpeedMps: 10, minutes: 5 });
+      const line = trailOf(ride);
+      equal(line.features.length, 1, 'one line');
+      equal(line.features[0].geometry.coordinates, [[31.2, 30.0], [31.21, 30.01], [31.22, 30.0]], 'longitude first');
+      equal(trailOf({ id: 'short', path: [[30.0, 31.2]] }).features, [], 'one point is not a line');
+      equal(trailOf(null).features, [], 'nothing chosen, nothing drawn');
+      equal(dotsOf([{ id: 'from', lat: 30.0, lng: 31.2 }]).features[0].geometry.coordinates, [31.2, 30.0], 'a dot, longitude first');
+      equal(trailBounds(ride.path), [31.2, 30.0, 31.22, 30.01], 'west, south, east, north');
+      equal(trailBounds([[30.0, 31.2]]), null, 'one point has no box');
+      equal(trailBounds([]), null, 'no way, no box');
     },
   ],
   ['the invite message carries the code and the app name', () => equal(circleInviteMessage('Family', 'K7Q4-9MXD', 'Parklane').includes('Parklane app') && circleInviteMessage('Family', 'K7Q4-9MXD').includes('K7Q4-9MXD'), true)],

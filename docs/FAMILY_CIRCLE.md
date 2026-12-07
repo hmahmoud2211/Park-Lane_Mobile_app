@@ -25,11 +25,15 @@ update **after** the first Play Store release, because background location start
 | 12 | **Speed** (7 December 2026): someone on the move shows "42 km/h" under their pin and in the people list | backend + app |
 | 13 | **Saved places and alerts** (7 December 2026): a Circle saves places like Home and School. Everyone is told when someone who shares arrives or leaves. See [Places and alerts](#places-and-alerts) | backend + app |
 | 14 | **Map touch fix** (7 December 2026): dragging the map up or down moves the map, and the page behind holds still | app |
+| 15 | **Full-screen map with a sheet** (7 December 2026): on a phone the map fills the screen and everything else is in a sheet drawn up from the bottom, in the app's own colours. See [The map and its sheet](#the-map-and-its-sheet) | app |
+| 16 | **"Here for 2 h 51 min"** (7 December 2026): someone who has stopped shows how long they have been there, under their pin and in the list | backend + app |
+| 17 | **Location history** (7 December 2026): each person's stops and the rides between them, by day, for 30 days. A ride ends where the person then stayed for 10 minutes. See [Location history](#location-history) | backend + app |
 
 Not included, by the owner's choice: AirTag, Tile or other tracker tags.
 
-Updates 11 to 14 are on the branch `feature/family-circle-v2`. Speed, places and alerts need the new backend on
-the server first; with the old backend the app works as before and shows no speed and no places.
+Updates 11 to 17 are on the branch `feature/family-circle-v2`. Speed, places, alerts and history need the new
+backend on the server first; with the old backend the app works as before and shows no speed and no places, and
+the history panel says "History isn't switched on for this server yet."
 
 ## How it works (father and son)
 
@@ -103,17 +107,55 @@ otherwise. A closed phone does not buzz. Push notifications are Phase 2 in the p
 shows it, as "42 km/h", for two minutes after the position was taken. Standing still shows nothing. The speed is the
 phone's own GPS reading: it can be a little off, and it is missing indoors or just after sharing starts.
 
+## Location history
+
+Added on 7 December 2026. The backend turns the positions a phone reports into two kinds of entry:
+
+- a **stop**: the person stayed in one spot for 10 minutes or more;
+- a **ride**: how they got from one stop to the next, with its way on the map, how far it was and the top speed.
+
+**When a ride ends.** While someone is on the move, every position is a possible stopping point. If they move on
+(more than 150 m), it is forgotten. If they are still within 150 m of it 10 minutes later, the ride ends there, at
+the moment they got there, and a stop begins at that spot. That end location is what is saved. A stop ends, and
+the next ride begins, with the first position more than 250 m away.
+
+| Rule | Value | Why |
+|---|---|---|
+| A stop | 10 minutes within 150 m | The owner's rule: the ride ends where the person stayed 10 minutes |
+| Leaving a stop | 250 m from it | GPS drifts indoors; a drift must not start a ride |
+| A rough position | accuracy worse than 150 m is skipped | It cannot tell a stop from a move |
+| A ride that goes nowhere | under 300 m is dropped; under 1 km and back where it began joins the stop again | A walk around the building is not a ride |
+| A phone that went quiet | then turns up more than 1 km away, at driving speed | Counted as a ride without signal, not a stop |
+| A ride's way | a point about every 40 m, at most 400 points | Enough to draw; small to store |
+| Kept | 30 days | The plan's figure. One constant: `KEPT_DAYS` in `backend/src/circles/history.ts` |
+
+A phone standing still sends nothing, so the saved rows catch up with the next position. Reading the history
+fills the gap: someone whose phone has been quiet since they stopped reads as "there since 9:43". The same moment
+is `hereSince` on a member, which the pin and the list show as "Here for 2 h 51 min" or "At School for 2 h 51 min".
+
+**In the app.** Tap a pin, or "Where they've been" in the people list. The sheet shows that person: where they
+are now and one day of history, newest first, with arrows for earlier days. Tapping a stop or a ride shows it on
+the map: a cyan line with a dot at each end for a ride, a name tag for a stop. A stop inside a saved place reads
+"At School"; anywhere else it reads "Stopped" (there is no address lookup). A ride reads "Ride" or "Walk" by its
+speed. "Where I've been" shows your own, with **Delete my history**.
+
 ## Privacy rules
 
 1. A person's location and battery are seen only by people in a Circle with them, and only in a Circle where they
    turned sharing on.
 2. Nobody can turn sharing on for someone else, not even the Circle owner.
-3. Positions are stored encrypted. Only each person's **latest** position is kept.
-4. Sharing nowhere, leaving, being removed, or deleting the account deletes the saved position.
+3. Positions and history are stored encrypted. Of positions, only each person's **latest** is kept; history is
+   kept for 30 days.
+4. Once someone shares in no Circle any more (they turned it off, left or were removed), or deletes their
+   account, the saved position and the whole history are deleted.
 5. The background task's login token can **only** send location reports, and signing out ends it.
 6. A saved place's position and size are stored encrypted, like positions. Everyone in the Circle sees the
    Circle's places, and nobody outside it does.
 7. Arriving and leaving alerts are sent only about people who share in that Circle, and only to that Circle.
+8. History is saved only while the person shares in at least one Circle.
+9. A Circle sees a member's history only from the moment they turned sharing on in that Circle, never what came
+   before. People see their own history in full.
+10. Anyone deletes their own history at any time ("Delete my history").
 
 ## Before testing: setup
 
@@ -176,6 +218,21 @@ Updates of 7 December 2026 (do these before step 9; the new backend must be on t
 | 15 | B | Ride in a car | On A: B's pin and row show a speed such as "42 km/h" |
 | 16 | A | Remove the place | The circle disappears on both phones |
 
+The map sheet and location history (7 December 2026; the new backend must be on the server):
+
+| Step | Phone | Do this | Expect |
+|---|---|---|---|
+| 17 | A | Open Family Circle with B sharing | The map fills the screen, with a back ring and "Family Circle" at the top and a sheet at half height: the Circle's name, "2 people · 1 sharing", then People |
+| 18 | A | Drag the sheet by its handle down, then all the way up; scroll its list | It rests at three heights. The list scrolls inside it and the map stays put |
+| 19 | A | Type a place name in the sheet | The sheet goes all the way up and the field stays above the keyboard |
+| 20 | B | Take a ride of a kilometre or more, then stay where you arrive for 12 minutes | — |
+| 21 | A | Tap B's pin (or "Where they've been") | The map goes to B. The sheet shows B, "Here for 12 min", and today's history: "Stopped" since the arrival time, under it "Ride" with its times, distance and top speed, under that the stop it began from |
+| 22 | A | Tap the ride, then the stop | The ride's way as a cyan line with a dot at each end, fitted above the sheet; then the stop's tag |
+| 23 | A | Tap the arrow for the earlier day, then back; then the ring beside B's name | "Yesterday" (empty on the first day); then the Circle's panels again and the map on everyone |
+| 24 | B | Family Circle → "Where I've been" → Delete my history → Yes, delete | B's list is empty, and so is B's history on A |
+| 25 | B | Stop at a red light for 2 minutes during a ride | The ride is one entry: the short stop does not split it |
+| 26 | B | Turn sharing off in every Circle, then on again | The earlier history is gone for everyone |
+
 **Watch step 6 closely.** It hasn't been tested on a real phone yet: Android has to switch the update speed while
 the app is closed. The app changes the running settings in place instead of restarting tracking, because Android
 may refuse to restart location tracking from the background.
@@ -203,6 +260,11 @@ Types: `shared/contracts/circles.ts`.
 | POST | `/api/location/report` | The phone sends its position, speed and battery |
 | POST | `/api/location/token` | The background task's narrow token |
 | POST | `/api/location/watch` | The map is open: go live (new) |
+| GET | `/api/circles/:id/members/:userId/history?from=&to=` | A member's stops and rides in a time window (new, 7 December 2026) |
+| DELETE | `/api/location/history` | Delete my own history (new, 7 December 2026) |
+
+A member in `GET /api/circles` and in `location.updated` also carries `hereSince`: since when they have been where
+they are.
 
 Realtime events: `location.updated` (someone moved), `location.live` (go live now, new), `circle.updated`
 (re-read the Circles; also sent when a place is saved or removed), and `notification.new` for an arriving or
@@ -223,17 +285,24 @@ leaving alert (notification kind `circles`).
 | `repositories/circlePlaces.ts` | The SQL for places |
 | `circles/places.ts` | Saved places, and the arriving and leaving alerts |
 | `circles/location.ts` | Reports: checks, speed, encryption, who may see them |
+| `ems/db.ts` (the newest migration) | `location_history`, `location_tracks`, `circle_members.sharing_since`, and the triggers that delete history when someone shares nowhere |
+| `repositories/locationHistory.ts`, `locationTracks.ts` | The SQL for history: finished and open stops and rides, and where each person's tracking stands |
+| `circles/history.ts` | Location history: the rules that turn positions into stops and rides (`advance()`), who may read them, forgetting |
 | `circles/live.ts` | Live view: who is being watched, until when (in memory) |
 | `routes/circles.ts` | The routes |
 | `ems/auth.ts`, `repositories/tokens.ts` | The `location` token kind |
 | `ems/accountDeletion.ts` | Leaving every Circle when an account is deleted |
-| `test/circles.test.ts` | 18 tests |
+| `test/circles.test.ts` | 23 tests, 5 of them on location history |
 
 **App** (`frontend/`):
 
 | File | What |
 |---|---|
-| `src/screens/CircleScreen/` | The screen: map, Live chip, places (`PlacesPanel.tsx`), sharing switch, people, invites, make or join |
+| `src/screens/CircleScreen/` | The screen: map, Live chip, places (`PlacesPanel.tsx`), sharing switch, people, invites, make or join; on a phone, the full-screen map with its sheet; one person and their history (`MemberDetail.tsx`) |
+| `src/components/layout/BottomSheet.tsx` | The sheet over the map: rests at set heights, dragged by its handle and header, scrolling body. Any screen may use it |
+| `src/features/circles/services/historyRules.ts` | History's wording and shapes: the day looked at, "Ride" or "Walk", times, distance, a ride's line and dots for the map |
+| `src/features/circles/hooks/useMemberHistory.ts` | One member's history for one day; reads it again every minute for today |
+| `src/features/circles/components/CircleMap.types.ts` | The map's props, the same for the phone's map and the web's stand-in |
 | `src/features/circles/services/circlesApi.ts` | The API calls |
 | `src/features/circles/services/backgroundTask.ts` | The background task (imported first in `index.ts`) |
 | `src/features/circles/services/locationSharing.ts` | Permissions, start and stop |
@@ -244,14 +313,14 @@ leaving alert (notification kind `circles`).
 | `src/features/circles/services/mapEngine.ts` | Whether MapLibre is in this build (not in Expo Go) |
 | `src/features/circles/hooks/` | `useCircles`, `useCircleInvites`, `useLocationSharing`, `useLiveWatch`, `useGlidingMembers` |
 | `src/features/circles/components/CircleMap.tsx` | The map's entry: checks MapLibre is there, then loads `CircleMapView.tsx` (`.web.tsx`: none on the web) |
-| `src/features/circles/components/CircleMapView.tsx` | The MapLibre map: camera, places, accuracy halos, one marker per member, press and hold to choose a spot |
+| `src/features/circles/components/CircleMapView.tsx` | The MapLibre map: camera (moved by `focus`, fitted into what `insets` leaves free), places, accuracy halos, a ride or stop from history (`highlight`), one marker per member (a tap opens them), press and hold to choose a spot |
 | `src/features/circles/components/MemberPin.tsx` | A member's pin: initials in a gradient ring, battery mark, name, and a line with the place, the speed and "last seen" |
 | `src/features/circles/components/PlaceTag.tsx` | A saved place's name on the map |
 | `src/hooks/useNow.ts` | A clock for wording that goes stale ("Just now", a speed) |
 | `src/features/circles/context/CirclesProvider.tsx` | Goes live on `location.live`; stops sharing on sign-out |
 | `app.json` | The `expo-location`, `expo-task-manager` and `@maplibre/maplibre-react-native` plugins and the permission texts |
 | `src/config/maps.ts` | The map server's address (`EXPO_PUBLIC_MAPS_URL`), the furthest zoom, the label language and the tilt (`pitch`) |
-| `src/theme/colors.ts` | The map's colours (`basemap*`), the halo, the pin's name tag, saved places (`circlePlace*`) and a place being made (`circleDraft*`) |
+| `src/theme/colors.ts` | The map's colours (`basemap*`), the halo, the pin's name tag, saved places (`circlePlace*`), a place being made (`circleDraft*`), a ride from history (`circleTrail*`) and the sheet (`sheetFill`, `sheetHandle`) |
 
 New packages: `expo-location`, `expo-task-manager`, `expo-battery`, `@maplibre/maplibre-react-native`,
 `@protomaps/basemaps`. `expo-maps` and `app.config.js` (the Google key) were removed on 6 December 2026.
@@ -281,7 +350,27 @@ handoff with the server's addresses and rules is
 Keep `@protomaps/basemaps` on major version 5 (it matches the server's tiles and fonts), and don't use MapLibre's
 offline packs without asking: one pack is thousands of requests to the map server at once.
 
-Not built yet: member photos and today's trail (each needs the API first), the compound's outline, and a web map (needs MapLibre GL JS and the server to allow the web app's address; in a
+### The map and its sheet
+
+Since 7 December 2026, on a phone (narrower than 768dp) with the map in the build and at least one person on it,
+the map fills the whole screen and the rest of the screen is a sheet over it (`BottomSheet`), in the app's own navy
+and type. Nothing in the theme changed; four colour tokens were added (`sheetFill`, `sheetHandle`, `circleTrail`,
+`circleTrailEdge`).
+
+| Part | How |
+|---|---|
+| Top | A back ring and "Family Circle" on navy discs, under the status bar. There is no bottom bar on this layout |
+| Sheet heights | A peek (handle and header), 46% of the screen, and up to the top bar. Dragged by the handle or header; a tap on the handle steps to the next height. It opens at 46% |
+| Sheet header | The Circle's name, "3 people · 2 sharing" and the Live chip; or the opened person's name, their line ("At School for 2 h 51 min") and a ring back to everyone |
+| Sheet body | People first, then Places, Sharing, Invite, join or make another. Someone who has not turned sharing on gets Sharing first. A place being made comes to the top |
+| One person | Tap a pin or "Where they've been": the map goes to them, the sheet shows them and their history (`MemberDetail`). Android's back button closes the person first |
+| The map under it | People and rides are fitted into the part the top bar and the sheet (up to its half height) leave free (`insets`). The credit button and the compass sit under the top bar |
+| Keyboard | Opening it draws the sheet all the way up, so the field stays in view |
+
+Everywhere else the scrolling page stays: tablets and wider (the map in a panel, and an opened person in place of
+the panels), a Circle with nobody on the map yet, Expo Go and the web (no map, and no history panel).
+
+Not built yet: member photos (needs the API first), the compound's outline, and a web map (needs MapLibre GL JS and the server to allow the web app's address; in a
 browser test of this style with MapLibre GL JS 5, Arabic labels came out unjoined and left to right, so a web map
 needs that solved too).
 
@@ -334,7 +423,29 @@ Added on 7 December 2026 (seen only in a desktop browser preview of the style, n
 | Screenshot comparison | not run: the map does not draw on the web, where the comparison runs |
 | Real phones | **not yet** for these four updates |
 
+## Checks run (7 December 2026: map sheet, "here for", location history)
+
+| Check | Result |
+|---|---|
+| Backend typecheck (`npm run typecheck`) | passed |
+| Backend tests | 304 of 304 passed, 23 of them in `circles.test.ts` (5 new, on history). `gateway-containers.test.ts` was left out again: it hangs on this Windows machine |
+| App typecheck (`npx tsc --noEmit`) | passed |
+| App lint (`npx expo lint`) | passed |
+| `npm run check:circles` | 23 of 23 passed (7 new) |
+| Android bundle (`npx expo export --platform android`) | built |
+| Structure check (`check-structure.mjs --changed`) | no problems |
+| Screenshot comparison | not run: the map layout needs the map, which does not draw on the web, where the comparison runs |
+| Real phones | **not yet**. The sheet's drag, the keyboard, the map under it and the history rules against real GPS have not been seen on a phone |
+
 ## Limits
+
+- **History is worked out from the positions the phone sends.** With the app closed that is about one a minute or
+  every 100 m, so a ride's start and end can be up to a minute, or 100 m, off, and its way cuts corners.
+- **A stop under 10 minutes is not saved**, by the rule. A ride with a shorter stop in it stays one ride.
+- **A stop has no address.** It reads "At School" inside a saved place and "Stopped" anywhere else.
+- **History starts when this backend goes on the server.** Nothing from before is filled in.
+- **The history panel needs the map**, so the web app and Expo Go do not show it.
+- **The map layout has no bottom bar.** The back ring leaves the screen.
 
 - **Arriving and leaving alerts do not buzz a closed phone.** They wait in Notifications until the app is opened.
   Push notifications (Phase 2) would fix this.
@@ -356,5 +467,7 @@ Added on 7 December 2026 (seen only in a desktop browser preview of the style, n
 2. Commit the branch, then merge it when the Play Store update is ready to submit.
 3. Store steps: Google Play's background location declaration with a short video, the Data safety form, and the
    privacy page (`backend/src/public/privacy.html`).
-4. Put the backend with places and speed on the server, then test steps 11 to 16 on two phones.
-5. Later: push notifications, so place alerts reach a closed phone, then location history (Phase 2 and 3 in the plan).
+4. Put the backend with places, speed and history on the server, then test steps 11 to 26 on two phones.
+5. Later: push notifications, so place alerts reach a closed phone (Phase 2 in the plan).
+6. Before the store update: say in the privacy page and in Google Play's Data safety form that location history
+   is kept for 30 days.
