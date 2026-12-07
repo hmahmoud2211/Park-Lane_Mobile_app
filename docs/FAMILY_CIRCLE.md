@@ -328,7 +328,8 @@ Added on 7 December 2026 (seen only in a desktop browser preview of the style, n
 | App typecheck (`npx tsc --noEmit`) | passed |
 | App lint (`npx expo lint`) | passed |
 | `npm run check:circles` | 16 of 16 passed |
-| Structure check (`check-structure.mjs --changed`) | 33 changed files, no problems |
+| Android bundle (`npx expo export --platform android`) | built |
+| Structure check (`check-structure.mjs --changed`) | no problems |
 | The 3D style | drawn in a desktop browser (MapLibre GL JS) against the real map server: downtown Cairo and New Cairo |
 | Screenshot comparison | not run: the map does not draw on the web, where the comparison runs |
 | Real phones | **not yet** for these four updates |
