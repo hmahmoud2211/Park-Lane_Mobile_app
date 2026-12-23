@@ -15,6 +15,69 @@ Updated: October 16, 2026"). Nothing here promises approval.
 
 ---
 
+## Build 14 rejected on 22 December 2026 (Guideline 2.5.4): answer with a recording, no new build
+
+Apple reviewed 1.0.0 (14) on an iPhone 17 Pro Max (submission `2867fb13-aa34-4372-9816-d5b0c5ebf34a`) and wrote that
+the app declares `location` in `UIBackgroundModes` but they could not find a feature that needs persistent location.
+They offer two ways out: show the feature in a screen recording on a physical device, or remove the mode.
+
+**Decision: keep the mode and show it.** Family Circle needs it: while sharing is on, the Circle sees the person's
+position also when their app is closed (`frontend/src/features/circles/services/updateMode.ts`, about every 100 m
+and at most once a minute; every ~3 s while someone in the Circle has the map open). Apple's alternatives do not
+fit: the significant-change service reports only after about 500 m and at most every 5 minutes, and region monitoring
+only reports entering or leaving a place. Removing the mode would also break the app: expo-location's background task
+refuses to start without it, so Family Circle would have to be rewritten to share only while the app is open.
+
+Why the reviewer did not see it: nothing shows on the shared phone in normal mode (no blue location pill,
+`showsBackgroundLocationIndicator: false`), and the effect is only visible on a second phone in the same Circle.
+The recording has to show both.
+
+### The recording (two physical iPhones, one take, 2–4 minutes)
+
+Phone A shares, phone B watches. Use two accounts in the same Circle (B joins with an invite code from A). Either
+film both phones side by side with a third camera, or screen-record both (Control Center → Screen Recording) and put
+the two clips side by side.
+
+1. **A:** open Parklane → Home → Family Circle → the Circle → turn on "Share my location with this Circle". Show the
+   app's explanation, then **Allow While Using App**, then **Change to Always Allow**.
+2. **B:** open the same Circle's map. A's dot is there.
+3. **A:** swipe up to the Home Screen, then lock the phone. Because B is watching live, A's status bar shows the blue
+   location pill: the app is using location in the background. If A was already closed when B opened the map, the
+   pill appears with A's next report (within about a minute, or sooner once A moves).
+4. **Move phone A** 200–300 m (walk or drive) with its app closed and the screen locked. **B:** the dot follows.
+5. **A:** iPhone Settings → Privacy & Security → Location Services → Parklane: **Always**.
+6. **A:** open Parklane, turn sharing off. **B:** A's location stops updating. (Optional, shows the user is in control.)
+
+Upload as an unlisted YouTube video or a Google Drive link anyone can open. Attach it in App Store Connect → App
+Review Information as well, as Apple asks, so later builds do not hit the same question.
+
+### Reply to Apple (App Review → the 22 December message → Reply)
+
+```
+Hello,
+
+Thank you for the review. Parklane uses persistent background location for one feature, Family Circle, and it needs real-time updates.
+
+Screen recording on two physical iPhones: [VIDEO LINK]
+
+What the feature does: a resident makes a Family Circle and turns on "Share my location with this Circle". While sharing is on, the other members see the resident's position on a map, also when the resident's app is closed or the phone is locked. That is the purpose of the feature, for example a parent seeing that a child has arrived home. The phone sends its position about every 100 m and at most once a minute. When a member opens the map, it sends every few seconds so they can follow it live, and iOS shows the blue location indicator on the shared phone.
+
+Why the significant-change and region monitoring services are not enough: significant-change updates come only after about 500 m and at most every 5 minutes, which is too coarse for the live map, and region monitoring only reports entering or leaving a place.
+
+Sharing is off until the user turns it on. The app explains why before iOS asks for location, sharing also works with "While Using" only, and the user can turn it off at any time, which stops background location. The App Store description and the privacy policy describe it.
+
+How to see it in the app: sign in with the demo account, open Home > Family Circle > Make Circle, turn on "Share my location with this Circle" and allow location. The effect is visible on a second phone in the same Circle, which the recording shows.
+
+Best regards,
+Parklane team
+```
+
+Then App Store Connect → iOS App 1.0.0 → App Review Information → Notes: add the line
+`Persistent background location (Guideline 2.5.4): Family Circle, see the recording: [VIDEO LINK]`, and attach the
+recording. The build stays 14; press **Update Review** after replying (no new build needed).
+
+---
+
 ## Build 14 (7 December 2026): what changed and what to do
 
 Build 13 was rejected on 30 November 2026 (Guideline 2.1, "Information Needed"). Build 14 is version **1.0.0
@@ -171,7 +234,7 @@ Contact during review: [NAME], +20 120 254 2095, [EMAIL]
 
 | Item | Why it matters |
 |---|---|
-| Screen recording on a physical iPhone | Apple asked for it by name on 30 November; without it the answer is the same rejection |
+| Screen recording on a physical iPhone | Apple asked for it by name on 30 November, and again on 22 December (2.5.4): it must show background location working, see the section above |
 | Reviewer apartment has devices that respond (`demo:` line, §0) | The notes promise simulated devices; if Smart Home is empty, Apple rejects under 2.1 |
 | Server step 1 | `/support` is 404 and `/privacy` does not mention Family Circle until then |
 | Sign in once with the reviewer account on a phone | No forced password change or empty screens |
